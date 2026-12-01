@@ -152,9 +152,10 @@ public class AltinnAuthorizationService : IAltinnAuthorizationService
             return true;
         }
 
-        // New bypass rule: Check if user has altinn:serviceowner scope and matches resource service owner
-        var serviceOwnerScope = user.Claims.FirstOrDefault(c => c.Type == "scope" && c.Value.Split(' ').Contains("altinn:serviceowner"));
-        if (serviceOwnerScope != null)
+        // Bypass: If using a serviceowner scope, and the consumer claim matches the service owner of the resource, we can bypass the PDP call and allow access
+        var serviceOwnerScope = user.Claims.FirstOrDefault(c => c.Type == "scope" && c.Value.Split(' ').Any(s => s.StartsWith("altinn:serviceowner")));
+        var hasAltinnOrgClaim = user.Claims.FirstOrDefault(c => c.Type == "urn:altinn:org" && !string.IsNullOrWhiteSpace(c.Value));
+        if ((serviceOwnerScope != null) || (hasAltinnOrgClaim != null))
         {
             var consumerClaim = user.Claims.FirstOrDefault(c => c.Type == "consumer")?.Value;
             var consumerOrg = string.Empty;
