@@ -16,6 +16,11 @@ public static class DependencyInjection
         var generalSettings = new GeneralSettings();
         config.GetSection(nameof(GeneralSettings)).Bind(generalSettings);
         services.AddSingleton<IConnectionFactory, HangfireConnectionFactory>();
+        var backpressureOptions = new EnqueueBackpressureOptions { Threshold = 25_000 };
+        services.AddSingleton(backpressureOptions);
+        services.AddSingleton<QueueDepthMonitor>();
+        services.AddHostedService(sp => sp.GetRequiredService<QueueDepthMonitor>());
+        services.AddSingleton<EnqueueBackpressureFilter>();
         services.AddHangfire((provider, config) =>
         {
             config.UsePostgreSqlStorage(
@@ -29,6 +34,7 @@ public static class DependencyInjection
             config.UseLogProvider(new AspNetCoreLogProvider(provider.GetRequiredService<ILoggerFactory>()));
             config.UseFilter(new HangfireAppRequestFilter());
             config.UseSerializerSettings(new JsonSerializerSettings { ReferenceLoopHandling = ReferenceLoopHandling.Ignore });
+            config.UseFilter(provider.GetRequiredService<EnqueueBackpressureFilter>());
             config.UseFilter(new BackgroundJobClientFilter());
             config.UseFilter(new BackgroundJobServerFilter());
             config.UseFilter(
