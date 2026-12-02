@@ -1,4 +1,5 @@
 using Altinn.Correspondence.Common.Constants;
+using Altinn.Correspondence.Common.Helpers;
 using Altinn.Correspondence.Core.Models;
 using Altinn.Correspondence.Core.Models.Entities;
 using Altinn.Correspondence.Core.Models.Enums;
@@ -7,6 +8,7 @@ using Altinn.Correspondence.Persistence.Helpers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using System.Linq.Expressions;
 
 namespace Altinn.Correspondence.Persistence.Repositories
 {
@@ -15,6 +17,13 @@ namespace Altinn.Correspondence.Persistence.Repositories
         private const int DefaultMaxHardDeleteBatchSize = 10000;
 
         private static readonly TimeZoneInfo OsloTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Oslo");
+
+        private static readonly CorrespondenceStatus?[] RecipientStatusesHiddenWhenUnspecified =
+        [
+            CorrespondenceStatus.Initialized,
+            CorrespondenceStatus.ReadyForPublish,
+            CorrespondenceStatus.Failed,
+        ];
 
         private readonly ApplicationDbContext _context = context;
 
@@ -58,7 +67,7 @@ namespace Altinn.Correspondence.Persistence.Repositories
             return correspondences;
         }
 
-        public async Task<List<Guid>> GetCorrespondences(
+        public Task<List<Guid>> GetCorrespondences(
             string resourceId,
             int limit,
             DateTimeOffset? from,
@@ -70,18 +79,118 @@ namespace Altinn.Correspondence.Persistence.Repositories
             Guid? idempotentKey,
             CancellationToken cancellationToken)
         {
-            var correspondences = _context.Correspondences
-                .Where(c => c.ResourceId == resourceId)             // Correct id
-                .Where(c => from == null || c.RequestedPublishTime > from)   // From date filter
-                .Where(c => to == null || c.RequestedPublishTime < to)       // To date filter
-                .FilterBySenderOrRecipient(orgNo, role)             // Filter by role
-                .FilterByStatus(status, orgNo, role)                // Filter by status
-                .Where(c => string.IsNullOrEmpty(sendersReference) || c.SendersReference == sendersReference) // Filter by sendersReference
-                .OrderByDescending(c => c.RequestedPublishTime)              // Sort by RequestedPublishTime
-                .Select(c => c.Id);
+            return BuildCorrespondenceSearchQuery(resourceId, limit, from, to, status, orgNo, role, sendersReference)
+                .ToListAsync(cancellationToken);
+        }
 
-            var result = await correspondences.Take(limit).ToListAsync(cancellationToken);
-            return result;
+        /// <summary>
+        /// One branch per party column, each ordered and limited before the union.
+        /// An OR across Sender, Recipient and ServiceOwnerId cannot use the
+        /// (party, ResourceId, RequestedPublishTime) indexes, and a row that is outside
+        /// the top <paramref name="limit"/> of every branch cannot be in the merged top N.
+        /// </summary>
+        internal IQueryable<Guid> BuildCorrespondenceSearchQuery(
+            string resourceId,
+            int limit,
+            DateTimeOffset? from,
+            DateTimeOffset? to,
+            CorrespondenceStatus? status,
+            string orgNo,
+            CorrespondencesRoleType role,
+            string? sendersReference)
+        {
+            var orgNoUrn = orgNo.WithUrnPrefix();
+            var includeSender = role is CorrespondencesRoleType.Sender or CorrespondencesRoleType.RecipientAndSender;
+            var includeRecipient = role is CorrespondencesRoleType.Recipient or CorrespondencesRoleType.RecipientAndSender;
+            if (!includeSender && !includeRecipient)
+            {
+                throw new ArgumentException("Invalid CorrespondencesRoleType", nameof(role));
+            }
+
+            // Recipients never see these statuses. Skip that branch entirely instead of scanning for it.
+            if (includeRecipient && status is CorrespondenceStatus.Initialized or CorrespondenceStatus.ReadyForPublish or CorrespondenceStatus.Failed)
+            {
+                includeRecipient = false;
+            }
+
+            IQueryable<CorrespondenceSearchRow>? rows = null;
+
+            if (includeSender)
+            {
+                rows = Include(rows, PartyBranch(c => c.ServiceOwnerId == orgNo, recipientRules: false));
+                rows = Include(rows, PartyBranch(c => c.Sender == orgNoUrn, recipientRules: false));
+            }
+
+            if (includeRecipient)
+            {
+                rows = Include(rows, PartyBranch(c => c.Recipient == orgNoUrn, recipientRules: true));
+            }
+
+            if (rows is null)
+            {
+                return _context.Correspondences.Where(_ => false).Select(c => c.Id);
+            }
+
+            return rows
+                .OrderByDescending(row => row.RequestedPublishTime)
+                .Take(limit)
+                .Select(row => row.Id);
+
+            IQueryable<CorrespondenceEntity> PartyBranch(Expression<Func<CorrespondenceEntity, bool>> party, bool recipientRules)
+            {
+                var query = _context.Correspondences
+                    .Where(party)
+                    .Where(c => c.ResourceId == resourceId);
+
+                if (from is not null)
+                {
+                    query = query.Where(c => c.RequestedPublishTime > from);
+                }
+
+                if (to is not null)
+                {
+                    query = query.Where(c => c.RequestedPublishTime < to);
+                }
+
+                if (!string.IsNullOrEmpty(sendersReference))
+                {
+                    query = query.Where(c => c.SendersReference == sendersReference);
+                }
+
+                if (status is not null)
+                {
+                    // A requested status matches any historical status, not only the current one.
+                    return query.Where(c => c.Statuses.Any(s => s.Status == status));
+                }
+
+                if (!recipientRules)
+                {
+                    return query;
+                }
+
+                // No status was requested: hide correspondences whose current status is not visible to a recipient.
+                // A correspondence with no status rows is kept.
+                return query.Where(c => !RecipientStatusesHiddenWhenUnspecified.Contains(
+                    c.Statuses
+                        .OrderByDescending(s => s.StatusChanged)
+                        .ThenByDescending(s => s.Id)
+                        .Select(s => (CorrespondenceStatus?)s.Status)
+                        .FirstOrDefault()));
+            }
+
+            IQueryable<CorrespondenceSearchRow> Include(IQueryable<CorrespondenceSearchRow>? accumulated, IQueryable<CorrespondenceEntity> matches)
+            {
+                var branch = matches
+                    .OrderByDescending(c => c.RequestedPublishTime)
+                    .Take(limit)
+                    .Select(c => new CorrespondenceSearchRow
+                    {
+                        Id = c.Id,
+                        RequestedPublishTime = c.RequestedPublishTime
+                    });
+
+                return accumulated is null ? branch : accumulated.Union(branch);
+            }
         }
 
         public async Task<CorrespondenceEntity?> GetCorrespondenceById(
@@ -990,5 +1099,12 @@ namespace Altinn.Correspondence.Persistence.Repositories
 
             return correspondence.AllowForwarding;
         }
+    }
+
+    internal sealed class CorrespondenceSearchRow
+    {
+        public Guid Id { get; set; }
+
+        public DateTimeOffset RequestedPublishTime { get; set; }
     }
 }
