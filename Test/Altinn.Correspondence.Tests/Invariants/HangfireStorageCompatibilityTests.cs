@@ -278,6 +278,7 @@ public class HangfireStorageCompatibilityTests
         var allConfiguredQueues = hangfireServerOptions.SelectMany(server => server!.Queues).ToList();
         Assert.Equal(new[] { HangfireQueues.Default, HangfireQueues.LiveMigration, HangfireQueues.Migration }, allConfiguredQueues);
         Assert.Equal(HangfireQueues.Default, allConfiguredQueues[0]); // Should be highest priority
+        Assert.All(hangfireServerOptions, options => Assert.True(options!.IsLightweightServer));
     }
 
     [Fact]
@@ -302,6 +303,7 @@ public class HangfireStorageCompatibilityTests
 
         Assert.NotNull(serverOptions);
         Assert.Equal(new[] { HangfireQueues.Default }, serverOptions.Queues);
+        Assert.True(serverOptions.IsLightweightServer);
     }
 
     internal class DisabledMigrationWebApplicationFactory : WebApplicationFactory<Program>

@@ -2,7 +2,11 @@ using Altinn.Correspondence.Core.Options;
 using Altinn.Correspondence.Integrations.Slack;
 using Hangfire;
 using Hangfire.AspNetCore;
+using Hangfire.Client;
+using Hangfire.Common;
 using Hangfire.PostgreSql;
+using Hangfire.Server;
+using Hangfire.States;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -21,6 +25,10 @@ public static class DependencyInjection
         services.AddSingleton<QueueDepthMonitor>();
         services.AddHostedService(sp => sp.GetRequiredService<QueueDepthMonitor>());
         services.AddSingleton<EnqueueBackpressureFilter>();
+        services.AddSingleton(sp => new FilterRespectingDelayedJobScheduler(
+            new BackgroundJobStateChanger(JobFilterProviders.Providers),
+            TimeSpan.FromSeconds(5),
+            sp.GetRequiredService<ILogger<FilterRespectingDelayedJobScheduler>>()));
         services.AddHangfire((provider, config) =>
         {
             config.UsePostgreSqlStorage(
@@ -44,24 +52,53 @@ public static class DependencyInjection
                 );
         });
 
+        // Lightweight servers run workers only. Hangfire's own delayed-job scheduler
+        // would move a queue-targeted schedule entry ("queue:jobId") straight onto the
+        // queue and skip EnqueueBackpressureFilter. Promotion is done by the server below.
         services.AddHangfireServer(options =>
         {
+            options.IsLightweightServer = true;
             options.WorkerCount = generalSettings.WorkerCountPerReplica;
             options.SchedulePollingInterval = TimeSpan.FromSeconds(5);
-            options.Queues = [ HangfireQueues.Default ];
-            options.WorkerCount = generalSettings.WorkerCountPerReplica;
+            options.Queues = [HangfireQueues.Default];
         });
 
         if (generalSettings.MigrationWorkerCountPerReplica > 0)
         {
             services.AddHangfireServer(options =>
             {
+                options.IsLightweightServer = true;
                 options.SchedulePollingInterval = TimeSpan.FromSeconds(5);
                 options.WorkerCount = generalSettings.MigrationWorkerCountPerReplica;
                 options.Queues = [HangfireQueues.LiveMigration, HangfireQueues.Migration];
             });
-        };
+        }
 
+        services.AddHangfireServer(CreateScheduleServer);
         services.AddHostedService<HangfireQueueMetricsService>();
+    }
+
+    private static IBackgroundProcessingServer CreateScheduleServer(IServiceProvider provider)
+    {
+        // Configuring Hangfire registers the backpressure filter before any job is promoted.
+        provider.GetRequiredService<IGlobalConfiguration>();
+        var storage = provider.GetRequiredService<JobStorage>();
+        var polling = TimeSpan.FromSeconds(5);
+
+        return new BackgroundProcessingServer(
+            storage,
+            [
+                provider.GetRequiredService<FilterRespectingDelayedJobScheduler>(),
+                new RecurringJobScheduler(new BackgroundJobFactory(JobFilterProviders.Providers), polling)
+            ],
+            new Dictionary<string, object>
+            {
+                ["Queues"] = Array.Empty<string>(),
+                ["WorkerCount"] = 0
+            },
+            new BackgroundProcessingServerOptions
+            {
+                ServerName = "hangfire-scheduler"
+            });
     }
 }

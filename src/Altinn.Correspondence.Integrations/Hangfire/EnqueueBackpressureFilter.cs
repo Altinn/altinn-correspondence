@@ -11,6 +11,9 @@ namespace Altinn.Correspondence.Integrations.Hangfire
     /// (with jitter) instead of being enqueued.
     /// Only the Scheduled -> Enqueued transition is touched; direct BackgroundJob.Enqueue
     /// calls pass through untouched.
+    /// Queue-targeted schedules are promoted by <see cref="FilterRespectingDelayedJobScheduler"/>,
+    /// because Hangfire 1.8 moves a "queue:jobId" schedule entry straight onto the queue
+    /// and never elects this state.
     /// </summary>
     public sealed class EnqueueBackpressureFilter : IElectStateFilter
     {
