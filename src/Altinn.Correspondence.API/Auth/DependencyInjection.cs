@@ -84,7 +84,7 @@ namespace Altinn.Correspondence.API.Auth
                         ValidateIssuer = true,
                         ValidateAudience = false,
                         RequireExpirationTime = true,
-                        ValidateLifetime = false,
+                        ValidateLifetime = !hostEnvironment.IsDevelopment(),
                         ClockSkew = TimeSpan.Zero
                     };
                 })
