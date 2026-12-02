@@ -41,7 +41,7 @@ public static class DependencyInjection
         services.AddHangfireServer(options =>
         {
             options.WorkerCount = generalSettings.WorkerCountPerReplica;
-            options.SchedulePollingInterval = TimeSpan.FromSeconds(5);
+            options.SchedulePollingInterval = TimeSpan.FromHours(5);
             options.Queues = [ HangfireQueues.Default ];
             options.WorkerCount = generalSettings.WorkerCountPerReplica;
         });
