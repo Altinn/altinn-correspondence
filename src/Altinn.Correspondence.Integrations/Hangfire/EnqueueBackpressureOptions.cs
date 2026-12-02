@@ -17,5 +17,11 @@ namespace Altinn.Correspondence.Integrations.Hangfire
 
         /// <summary>How often the real queue depth is read from the database.</summary>
         public TimeSpan RefreshInterval { get; init; } = TimeSpan.FromSeconds(15);
+
+        /// <summary>
+        /// How old the last successful DB read may be before the estimate is treated as unusable
+        /// and gating is bypassed.
+        /// </summary>
+        public TimeSpan MaxStaleness { get; init; } = TimeSpan.FromMinutes(1);
     }
 }

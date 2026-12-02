@@ -10,6 +10,13 @@ namespace Altinn.Correspondence.Integrations.Hangfire
     /// (last DB count + enqueues this replica let through since then).
     /// Fails open: if the query fails, the last known count is kept.
     /// </summary>
+
+    /// <summary>
+    /// Periodically reads the unfetched jobqueue count and keeps a cheap in-memory estimate
+    /// (last DB count + enqueues this replica let through since then).
+    /// Fails open: if no successful read has happened within MaxStaleness, the estimate is
+    /// reported as unusable and the filter stops gating.
+    /// </summary>
     public sealed class QueueDepthMonitor : BackgroundService
     {
         private const string CountSql =
@@ -21,6 +28,7 @@ namespace Altinn.Correspondence.Integrations.Hangfire
 
         private long _lastDbCount;
         private long _enqueuedSinceRefresh;
+        private long _lastSuccessTicks; // Environment.TickCount64 ms of last successful read; 0 = never
 
         public QueueDepthMonitor(
             NpgsqlDataSource dataSource,
@@ -32,8 +40,20 @@ namespace Altinn.Correspondence.Integrations.Hangfire
             _logger = logger;
         }
 
-        public long EstimatedDepth =>
-            Interlocked.Read(ref _lastDbCount) + Interlocked.Read(ref _enqueuedSinceRefresh);
+        /// <summary>
+        /// Returns false when there is no sufficiently fresh DB observation; callers should then skip gating.
+        /// </summary>
+        public bool TryGetEstimatedDepth(out long depth)
+        {
+            var lastSuccess = Interlocked.Read(ref _lastSuccessTicks);
+            var fresh = lastSuccess != 0
+                && Environment.TickCount64 - lastSuccess <= (long)_options.MaxStaleness.TotalMilliseconds;
+
+            depth = fresh
+                ? Interlocked.Read(ref _lastDbCount) + Interlocked.Read(ref _enqueuedSinceRefresh)
+                : 0;
+            return fresh;
+        }
 
         public void RecordEnqueue() => Interlocked.Increment(ref _enqueuedSinceRefresh);
 
@@ -50,6 +70,7 @@ namespace Altinn.Correspondence.Integrations.Hangfire
 
                     Interlocked.Exchange(ref _lastDbCount, count);
                     Interlocked.Exchange(ref _enqueuedSinceRefresh, 0);
+                    Interlocked.Exchange(ref _lastSuccessTicks, Environment.TickCount64);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

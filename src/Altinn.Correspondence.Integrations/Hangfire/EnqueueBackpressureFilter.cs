@@ -28,7 +28,13 @@ namespace Altinn.Correspondence.Integrations.Hangfire
             if (context.CandidateState is not EnqueuedState) return;
             if (context.CurrentState != ScheduledState.StateName) return;
 
-            var depth = _depth.EstimatedDepth;
+            // No fresh observation (startup, or DB refresh failing): don't gate at all,
+            // so a stale high count can't defer jobs indefinitely.
+            if (!_depth.TryGetEstimatedDepth(out var depth))
+            {
+                return;
+            }
+
             if (depth < _options.Threshold)
             {
                 // Count it locally so the gate closes within one refresh window,
