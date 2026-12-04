@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - ../base
   - correspondence-receiver.yaml
+  - correspondence-flux-results.yaml
 patches:
   - target:
       kind: Kustomization
