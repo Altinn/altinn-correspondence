@@ -1,4 +1,5 @@
 using Altinn.Correspondence.Core.Options;
+using Altinn.Correspondence.Integrations.Altinn.Events;
 using Azure.Monitor.OpenTelemetry.Exporter;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,7 +34,8 @@ public static class DependencyInjection
                         "Microsoft.AspNetCore.Server.Kestrel",
                         "System.Net.Http",
                         "System.Runtime",
-                        "Altinn.Correspondence.Integrations.Hangfire")
+                        "Altinn.Correspondence.Integrations.Hangfire",
+                        AltinnEventBus.MeterName)
                     .AddNpgsqlInstrumentation();
             })
             .WithTracing(tracing =>
