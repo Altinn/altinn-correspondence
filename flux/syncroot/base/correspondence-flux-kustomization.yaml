@@ -12,6 +12,14 @@ spec:
       kind: Deployment
       name: correspondence
       namespace: product-correspondence
+  # Filled from ConfigMap correspondence-vars in product-correspondence.
+  # Keys: CORRESPONDENCE_KEY_VAULT_URL, CORRESPONDENCE_SUBSCRIPTION_ID,
+  # CORRESPONDENCE_DB_CONNECTION_STRING. The image tag is written by the
+  # deploy before the artifact is published.
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: correspondence-vars
   path: ./environments/at23
   prune: true
   sourceRef:
