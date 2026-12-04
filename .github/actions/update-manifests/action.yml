@@ -1,0 +1,103 @@
+name: "Update manifest image tag"
+description: "Set an environment image tag and publish the Flux OCI artifact"
+
+inputs:
+  environment:
+    description: "Target environment (yt01, tt02, at23, prod)"
+    required: true
+  imageTag:
+    description: "Image tag to set (e.g., 1.3.0-8e5441a)"
+    required: true
+  AZURE_CLIENT_ID:
+    description: "Client ID of the app registration trusted by this workflow's federated credential"
+    required: true
+  AZURE_TENANT_ID:
+    description: "Tenant ID for Azure login"
+    required: true
+  AZURE_SUBSCRIPTION_ID:
+    description: "Subscription ID for the registry"
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        IMAGE_TAG: ${{ inputs.imageTag }}
+      run: |
+        case "$ENVIRONMENT" in
+          yt01|tt02|at23|prod) ;;
+          *) echo "::error::Invalid environment: '$ENVIRONMENT' (must be yt01, tt02, at23, or prod)"; exit 1 ;;
+        esac
+
+        if [[ ! "$IMAGE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9]+)?$ ]]; then
+          echo "::error::Invalid image_tag format: '$IMAGE_TAG' (must match semver with optional SHA suffix, e.g., 1.2.3 or 1.2.3-abc1234)"
+          exit 1
+        fi
+
+    - name: Install yq
+      shell: bash
+      env:
+        YQ_VERSION: v4.53.3
+      run: |
+        set -euo pipefail
+        case "$(uname -m)" in
+          x86_64) arch=amd64 ;;
+          aarch64 | arm64) arch=arm64 ;;
+          *) echo "::error::Unsupported architecture: $(uname -m)"; exit 1 ;;
+        esac
+        dest="${RUNNER_TEMP:-/tmp}/yq-bin"
+        mkdir -p "$dest"
+        curl -fsSL "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_${arch}" -o "$dest/yq"
+        chmod +x "$dest/yq"
+        echo "$dest" >> "$GITHUB_PATH"
+
+    - name: Set image tag for publish
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        IMAGE_TAG: ${{ inputs.imageTag }}
+      run: |
+        set -euo pipefail
+        file="manifests/environments/${ENVIRONMENT}/kustomization.yaml"
+        if [ ! -f "$file" ]; then
+          echo "::error::File not found: $file"
+          exit 1
+        fi
+
+        # The committed file keeps ${CORRESPONDENCE_IMAGE_TAG}. This writes the
+        # real tag only into the checkout that the artifact is published from.
+        yq -i '(.images[] | select(.name == "ghcr.io/altinn/altinn-correspondence") | .newTag) = strenv(IMAGE_TAG)' "$file"
+        echo "Set ${ENVIRONMENT} image tag to ${IMAGE_TAG} for the artifact publish."
+
+    - name: Publish app manifests artifact
+      uses: Altinn/altinn-platform/actions/flux/build-push-image@523f141da4f116fdd7331585396d83a5d7ade7ea # main
+      with:
+        image_name: correspondence/correspondence-sync
+        tag: main
+        workdir: ./manifests
+        azure_subscription_id: ${{ inputs.AZURE_SUBSCRIPTION_ID }}
+        azure_app_id: ${{ inputs.AZURE_CLIENT_ID }}
+        azure_tenant_id: ${{ inputs.AZURE_TENANT_ID }}
+
+    - name: Publish syncroot artifact
+      if: inputs.environment == 'at23'
+      uses: Altinn/altinn-platform/actions/flux/build-push-image@523f141da4f116fdd7331585396d83a5d7ade7ea # main
+      with:
+        image_name: correspondence/syncroot
+        tag: at23
+        workdir: ./flux/syncroot
+        azure_subscription_id: ${{ inputs.AZURE_SUBSCRIPTION_ID }}
+        azure_app_id: ${{ inputs.AZURE_CLIENT_ID }}
+        azure_tenant_id: ${{ inputs.AZURE_TENANT_ID }}
+
+    - name: Trigger Flux reconcile
+      if: inputs.environment == 'at23'
+      continue-on-error: true
+      uses: Altinn/altinn-platform/actions/flux/trigger-reconcile@96629ce10dc68e839968fbae100e7372c46d1454 # main
+      with:
+        url: https://ops.${{ inputs.environment }}.dis.altinn.cloud/flux-webhook
+        receiver_name: correspondence-manifests
+        receiver_namespace: product-correspondence

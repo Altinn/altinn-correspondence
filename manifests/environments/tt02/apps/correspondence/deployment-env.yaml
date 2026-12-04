@@ -1,0 +1,16 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: correspondence
+spec:
+  template:
+    spec:
+      containers:
+        - name: correspondence
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: staging
+            - name: AzureResourceManagerOptions__SubscriptionId
+              value: ${CORRESPONDENCE_SUBSCRIPTION_ID}
+            - name: DatabaseOptions__ConnectionString
+              value: ${CORRESPONDENCE_DB_CONNECTION_STRING}

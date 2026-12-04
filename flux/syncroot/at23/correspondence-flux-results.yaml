@@ -1,0 +1,60 @@
+# Sends at23 rollout results to Altinn/altinn-correspondence as repository_dispatch
+# events (RFC 0019). The platform creates flux-dispatch-github-token and renews its
+# token. Setting suspend: true on the Alerts stops the events, not the rollout.
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Provider
+metadata:
+  name: correspondence-github
+  namespace: product-correspondence
+spec:
+  type: githubdispatch
+  address: https://github.com/Altinn/altinn-correspondence
+  secretRef:
+    name: flux-dispatch-github-token
+---
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Alert
+metadata:
+  name: correspondence-reconciliation
+  namespace: product-correspondence
+spec:
+  suspend: false
+  providerRef:
+    name: correspondence-github
+  # Successful rollouts only. Every event sent starts a workflow run.
+  # correspondence-errors sends the failures. Without this list, progress
+  # events also start a run.
+  eventSeverity: info
+  eventSources:
+    - kind: Kustomization
+      name: correspondence-apps
+  inclusionList:
+    - "^Health check passed in "
+  eventMetadata:
+    schema_version: "1"
+    product: correspondence
+    environment: at23
+    cluster: dis-core-at23-aks
+    repository: Altinn/altinn-correspondence
+---
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Alert
+metadata:
+  name: correspondence-errors
+  namespace: product-correspondence
+spec:
+  suspend: false
+  providerRef:
+    name: correspondence-github
+  eventSeverity: error
+  eventSources:
+    - kind: Kustomization
+      name: correspondence-apps
+    - kind: OCIRepository
+      name: correspondence-manifests
+  eventMetadata:
+    schema_version: "1"
+    product: correspondence
+    environment: at23
+    cluster: dis-core-at23-aks
+    repository: Altinn/altinn-correspondence
