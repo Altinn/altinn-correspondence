@@ -13,9 +13,9 @@ spec:
       name: correspondence
       namespace: product-correspondence
   # Filled from ConfigMap correspondence-vars in product-correspondence.
-  # Keys: AZURE_ENVIRONMENT_KEY_VAULT_URL, AZURE_SUBSCRIPTION_ID,
-  # AUDIT_LOG_ANALYTICS_WORKSPACE_ID, DATABASE_CONNECTION_STRING.
-  # The workspace value is the resource id of the ${namePrefix}-audit-logs workspace.
+  # Keys: AZURE_ENVIRONMENT_KEY_VAULT_NAME, AZURE_SUBSCRIPTION_ID.
+  # The vault URL is https://<name>.vault.azure.net. The database connection
+  # string and the audit workspace id are read from Key Vault.
   # The image tag is written by the deploy before the artifact is published.
   postBuild:
     substituteFrom:

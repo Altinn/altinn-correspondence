@@ -49,6 +49,16 @@ resource containerAppEnvironment 'Microsoft.App/managedEnvironments@2023-11-02-p
   }
 }
 
+var auditLogAnalyticsWorkspaceIdSecretName = 'audit-log-analytics-workspace-id'
+module auditLogAnalyticsWorkspaceIdSecret '../keyvault/upsertSecret.bicep' = {
+  name: auditLogAnalyticsWorkspaceIdSecretName
+  params: {
+    destKeyVaultName: keyVaultName
+    secretName: auditLogAnalyticsWorkspaceIdSecretName
+    secretValue: audit_log_analytics_workspace.id
+  }
+}
+
 var applicationInsightsSecretName = 'application-insights-connection-string'
 module applicationInsightsConnectionStringSecret '../keyvault/upsertSecret.bicep' = {
   name: applicationInsightsSecretName

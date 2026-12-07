@@ -68,7 +68,15 @@ spec:
             - name: AzureResourceManagerOptions__SubscriptionId
               value: set-by-env
             - name: AzureResourceManagerOptions__LogAnalyticsWorkspaceId
-              value: set-by-env
+              valueFrom:
+                secretKeyRef:
+                  name: correspondence-secrets
+                  key: audit-log-analytics-workspace-id
+            - name: DatabaseOptions__ConnectionString
+              valueFrom:
+                secretKeyRef:
+                  name: correspondence-secrets
+                  key: correspondence-ado-connection-string
             - name: AltinnOptions__PlatformSubscriptionKey
               valueFrom:
                 secretKeyRef:

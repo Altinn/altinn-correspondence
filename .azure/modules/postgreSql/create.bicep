@@ -378,12 +378,14 @@ resource allowAzureAccess 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRul
   }
 }
 
+var adoConnectionUsername = environment == 'at23' ? 'product-correspondence-correspondence' : '${namePrefix}-app-identity'
+
 module adoConnectionString '../keyvault/upsertSecret.bicep' = {
   name: 'adoConnectionString'
   params: {
     destKeyVaultName: environmentKeyVaultName
     secretName: 'correspondence-ado-connection-string'
-    secretValue: 'Host=${postgres.properties.fullyQualifiedDomainName};Database=${databaseName};Port=5432;Username=${namePrefix}-app-identity;Ssl Mode=Require;Maximum Pool Size=${poolSize};options=-c role=azure_pg_admin;'
+    secretValue: 'Host=${postgres.properties.fullyQualifiedDomainName};Database=${databaseName};Port=5432;Username=${adoConnectionUsername};Ssl Mode=Require;Maximum Pool Size=${poolSize};options=-c role=azure_pg_admin;'
   }
 }
 

@@ -12,7 +12,3 @@ spec:
               value: yt01
             - name: AzureResourceManagerOptions__SubscriptionId
               value: ${AZURE_SUBSCRIPTION_ID}
-            - name: AzureResourceManagerOptions__LogAnalyticsWorkspaceId
-              value: ${AUDIT_LOG_ANALYTICS_WORKSPACE_ID}
-            - name: DatabaseOptions__ConnectionString
-              value: ${DATABASE_CONNECTION_STRING}
