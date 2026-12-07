@@ -14,3 +14,15 @@ patches:
         namespace: product-correspondence
       spec:
         path: ./environments/prod
+  - target:
+      kind: OCIRepository
+      name: correspondence-manifests
+    patch: |-
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: OCIRepository
+      metadata:
+        name: correspondence-manifests
+        namespace: product-correspondence
+      spec:
+        ref:
+          tag: prod

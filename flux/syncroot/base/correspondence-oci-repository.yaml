@@ -8,4 +8,7 @@ spec:
   provider: azure
   url: oci://altinncr.azurecr.io/correspondence/correspondence-sync
   ref:
-    tag: main
+    # Each environment overlay sets this to its own tag. The base value is not
+    # a published artifact, so a missing overlay patch cannot read another
+    # environment's manifests.
+    tag: unset

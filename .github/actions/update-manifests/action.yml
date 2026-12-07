@@ -54,40 +54,56 @@ runs:
         chmod +x "$dest/yq"
         echo "$dest" >> "$GITHUB_PATH"
 
-    - name: Set image tag for publish
+    - name: Stage this environment's manifests
+      id: artifact
       shell: bash
       env:
         ENVIRONMENT: ${{ inputs.environment }}
         IMAGE_TAG: ${{ inputs.imageTag }}
       run: |
         set -euo pipefail
-        file="manifests/environments/${ENVIRONMENT}/kustomization.yaml"
-        if [ ! -f "$file" ]; then
-          echo "::error::File not found: $file"
+        src="manifests/environments/${ENVIRONMENT}"
+        if [ ! -f "${src}/kustomization.yaml" ]; then
+          echo "::error::Missing ${src}/kustomization.yaml"
           exit 1
         fi
 
-        # The committed file keeps ${CORRESPONDENCE_IMAGE_TAG}. This writes the
-        # real tag only into the checkout that the artifact is published from.
-        yq -i '(.images[] | select(.name == "ghcr.io/altinn/altinn-correspondence") | .newTag) = strenv(IMAGE_TAG)' "$file"
-        echo "Set ${ENVIRONMENT} image tag to ${IMAGE_TAG} for the artifact publish."
+        # One tag per environment. The artifact keeps the shared bases this
+        # environment kustomization references, and no other environment folder,
+        # so an at23 publish cannot replace tt02, yt01, or prod.
+        stage="${RUNNER_TEMP}/correspondence-sync"
+        rm -rf "$stage"
+        mkdir -p "$stage/environments"
+        cp -a manifests/common manifests/apps manifests/jobs "$stage/"
+        cp -a "$src" "$stage/environments/${ENVIRONMENT}"
+        others="$(find "$stage/environments" -mindepth 1 -maxdepth 1 -type d ! -name "$ENVIRONMENT" -printf '%f\n')"
+        if [ -n "$others" ]; then
+          echo "::error::Refusing to publish other environments: ${others}"
+          exit 1
+        fi
+
+        # The committed file keeps ${CORRESPONDENCE_IMAGE_TAG}. The real tag is
+        # written only into this staged copy.
+        yq -i '(.images[] | select(.name == "ghcr.io/altinn/altinn-correspondence") | .newTag) = strenv(IMAGE_TAG)' \
+          "$stage/environments/${ENVIRONMENT}/kustomization.yaml"
+        echo "workdir=${stage}" >> "$GITHUB_OUTPUT"
+        echo "Publishing environments/${ENVIRONMENT} as correspondence-sync:${ENVIRONMENT}"
 
     - name: Publish app manifests artifact
       uses: Altinn/altinn-platform/actions/flux/build-push-image@523f141da4f116fdd7331585396d83a5d7ade7ea # main
       with:
         image_name: correspondence/correspondence-sync
-        tag: main
-        workdir: ./manifests
+        tag: ${{ inputs.environment }}
+        workdir: ${{ steps.artifact.outputs.workdir }}
         azure_subscription_id: ${{ inputs.AZURE_SUBSCRIPTION_ID }}
         azure_app_id: ${{ inputs.AZURE_CLIENT_ID }}
         azure_tenant_id: ${{ inputs.AZURE_TENANT_ID }}
 
     - name: Publish syncroot artifact
-      if: inputs.environment == 'at23'
       uses: Altinn/altinn-platform/actions/flux/build-push-image@523f141da4f116fdd7331585396d83a5d7ade7ea # main
       with:
         image_name: correspondence/syncroot
-        tag: at23
+        tag: ${{ inputs.environment }}
         workdir: ./flux/syncroot
         azure_subscription_id: ${{ inputs.AZURE_SUBSCRIPTION_ID }}
         azure_app_id: ${{ inputs.AZURE_CLIENT_ID }}
