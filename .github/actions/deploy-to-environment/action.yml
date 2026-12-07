@@ -83,7 +83,6 @@ runs:
         APIM_IP: ${{ inputs.APIM_IP }}
 
     - name: Release version
-      if: inputs.environment != 'at23'
       uses: ./.github/actions/release-version
       with:
         region: "norwayeast"
@@ -98,7 +97,6 @@ runs:
         APIM_IP: ${{ inputs.APIM_IP }}
 
     - name: Remediate standard tags
-      if: inputs.environment == 'at23'
       uses: ./.github/actions/remediate-standard-tags
       with:
         AZURE_CLIENT_ID: ${{ inputs.AZURE_CLIENT_ID }}
