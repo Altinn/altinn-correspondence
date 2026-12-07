@@ -67,6 +67,8 @@ spec:
               value: "false"
             - name: AzureResourceManagerOptions__SubscriptionId
               value: set-by-env
+            - name: AzureResourceManagerOptions__LogAnalyticsWorkspaceId
+              value: set-by-env
             - name: AltinnOptions__PlatformSubscriptionKey
               valueFrom:
                 secretKeyRef:

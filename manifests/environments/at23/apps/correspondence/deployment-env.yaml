@@ -12,5 +12,7 @@ spec:
               value: at23
             - name: AzureResourceManagerOptions__SubscriptionId
               value: ${CORRESPONDENCE_SUBSCRIPTION_ID}
+            - name: AzureResourceManagerOptions__LogAnalyticsWorkspaceId
+              value: ${CORRESPONDENCE_LOG_ANALYTICS_WORKSPACE_ID}
             - name: DatabaseOptions__ConnectionString
               value: ${CORRESPONDENCE_DB_CONNECTION_STRING}

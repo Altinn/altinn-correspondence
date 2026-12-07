@@ -14,8 +14,9 @@ spec:
       namespace: product-correspondence
   # Filled from ConfigMap correspondence-vars in product-correspondence.
   # Keys: CORRESPONDENCE_KEY_VAULT_URL, CORRESPONDENCE_SUBSCRIPTION_ID,
-  # CORRESPONDENCE_DB_CONNECTION_STRING. The image tag is written by the
-  # deploy before the artifact is published.
+  # CORRESPONDENCE_LOG_ANALYTICS_WORKSPACE_ID, CORRESPONDENCE_DB_CONNECTION_STRING.
+  # The workspace value is the resource id of the ${namePrefix}-audit-logs workspace.
+  # The image tag is written by the deploy before the artifact is published.
   postBuild:
     substituteFrom:
       - kind: ConfigMap
