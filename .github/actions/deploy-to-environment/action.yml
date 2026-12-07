@@ -45,10 +45,6 @@ inputs:
   CORRESPONDENCE_BLOB_GROUP_ID:
     description: "ID of the blob group for correspondence"
     required: true
-  releaseOnly:
-    description: "Only run the release-version step"
-    required: false
-    default: "false"
 
 runs:
   using: "composite"
@@ -57,7 +53,6 @@ runs:
       uses: actions/checkout@v7
 
     - name: Update infrastructure
-      if: inputs.releaseOnly != 'true'
       uses: ./.github/actions/update-infrastructure
       with:
         region: "norwayeast"
@@ -75,7 +70,6 @@ runs:
         CORRESPONDENCE_BLOB_GROUP_ID: ${{ inputs.CORRESPONDENCE_BLOB_GROUP_ID }}
 
     - name: Migrate database
-      if: inputs.releaseOnly != 'true'
       uses: ./.github/actions/migrate-database
       with:
         region: "norwayeast"
@@ -104,7 +98,7 @@ runs:
         APIM_IP: ${{ inputs.APIM_IP }}
 
     - name: Remediate standard tags
-      if: inputs.environment == 'at23' && inputs.releaseOnly != 'true'
+      if: inputs.environment == 'at23'
       uses: ./.github/actions/remediate-standard-tags
       with:
         AZURE_CLIENT_ID: ${{ inputs.AZURE_CLIENT_ID }}

@@ -5,11 +5,6 @@ on:
     inputs:
       environment:
         type: string
-      releaseOnly:
-        description: "Only run release-version"
-        type: boolean
-        required: false
-        default: false
   workflow_dispatch:
     inputs:
       environment:
@@ -22,11 +17,6 @@ on:
           - yt01
           - at22
           - at23
-      releaseOnly:
-        description: "Only run release-version"
-        type: boolean
-        required: false
-        default: false
 
 run-name: Deploy to ${{ inputs.environment }}
 
@@ -88,4 +78,3 @@ jobs:
         MAINTENANCE_AD_GROUP_NAME: ${{ secrets.MAINTENANCE_AD_GROUP_NAME }}
         GRAFANA_MONITORING_PRINCIPAL_ID: ${{ secrets.GRAFANA_MONITORING_PRINCIPAL_ID }}
         CORRESPONDENCE_BLOB_GROUP_ID: ${{ secrets.CORRESPONDENCE_BLOB_GROUP_ID }}
-        releaseOnly: ${{ inputs.releaseOnly }}
