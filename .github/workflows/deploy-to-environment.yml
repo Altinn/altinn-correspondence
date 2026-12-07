@@ -5,6 +5,11 @@ on:
     inputs:
       environment:
         type: string
+      releaseOnly:
+        description: "Only run the release-version step"
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       environment:
@@ -17,6 +22,11 @@ on:
           - yt01
           - at22
           - at23
+      releaseOnly:
+        description: "Only run the release-version step"
+        type: boolean
+        required: false
+        default: false
 
 run-name: Deploy to ${{ inputs.environment }}
 
@@ -72,6 +82,7 @@ jobs:
       with:
         environment: ${{ inputs.environment }}
         imageTag: ${{ needs.get-version.outputs.imageTag }}
+        releaseOnly: ${{ inputs.releaseOnly }}
         AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
         AZURE_ENVIRONMENT_KEY_VAULT_NAME: ${{ secrets.AZURE_ENVIRONMENT_KEY_VAULT_NAME }}
         AZURE_NAME_PREFIX: ${{ secrets.AZURE_NAME_PREFIX }}
