@@ -5,6 +5,9 @@
 # platform namespace. APIM must forward the /correspondence prefix: the API
 # controllers are routed at /correspondence/api/v1 and do not strip a path base.
 # Remove this component from an overlay to cut that environment over to corr-dis-upstream.
+# When removing it, also change that overlay's URLRewrite hostname to the
+# environment's dis-core hostname (the same value already set on corr-dis-upstream).
+# While this component stays enabled, keep the platform hostname in the URLRewrite.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 patches:
