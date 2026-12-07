@@ -20,6 +20,12 @@ on:
 
 run-name: Deploy to ${{ inputs.environment }}
 
+# One run per environment. A newer run waits, so an in-progress publish is not
+# cancelled. Other environments use a different group and stay independent.
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.environment }}
+  cancel-in-progress: false
+
 jobs:
   get-version: 
     name: Get version
