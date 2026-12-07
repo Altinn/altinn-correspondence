@@ -11,8 +11,8 @@ spec:
             - name: ASPNETCORE_ENVIRONMENT
               value: yt01
             - name: AzureResourceManagerOptions__SubscriptionId
-              value: ${CORRESPONDENCE_SUBSCRIPTION_ID}
+              value: ${AZURE_SUBSCRIPTION_ID}
             - name: AzureResourceManagerOptions__LogAnalyticsWorkspaceId
-              value: ${CORRESPONDENCE_LOG_ANALYTICS_WORKSPACE_ID}
+              value: ${AUDIT_LOG_ANALYTICS_WORKSPACE_ID}
             - name: DatabaseOptions__ConnectionString
-              value: ${CORRESPONDENCE_DB_CONNECTION_STRING}
+              value: ${DATABASE_CONNECTION_STRING}
