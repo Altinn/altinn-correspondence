@@ -29,7 +29,7 @@ For each iteration
 
 #### Get correspondence
 For each iteration:
-1. get a random enduser with token
+1. get a service owner enterprise token and a random enduser
 2. get correspondences for the enduser
 3. Get the details of the first correspondence in the list from 2. 
 4. Get the reference to dialog in dialogporten from 3.
@@ -38,7 +38,7 @@ For each iteration:
 
 #### Get correspondence overview
 For each iteration:
-1. get a random enduser with token
+1. get a service owner enterprise token and a random enduser
 2. get correspondences for the enduser
 3. Get the details of every correspondence in the list from 2.
 
@@ -56,7 +56,7 @@ cd Test/Altinn.Correspondence.LoadTests/correspondence
 ```shell
 TOKEN_GENERATOR_USERNAME=<username> TOKEN_GENERATOR_PASSWORD=<passwd> \
 k6 run <test-file> -e API_VERSION=v1 \
--e API_ENVIRONMENT=<(test|staging|yt01)> \
+-e API_ENVIRONMENT=test> \
 --vus=<vus> --duration=<duration>
 ```
 3. Refer to the k6 documentation for more information on usage.

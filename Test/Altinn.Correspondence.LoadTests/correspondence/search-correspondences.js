@@ -4,7 +4,8 @@
  * get-correspondence.js also loads details, Dialogporten and content, so its
  * duration is not the search query. This script calls only the list endpoint,
  * with the same shape as the slow production call: a date window, one resource,
- * and role RecipientAndSender.
+ * and role RecipientAndSender. The caller is the service owner enterprise token.
+ * onBehalfOf stays the end user, which is the party the query filters on.
  *
  * Each branch of that query is limited, so a closed-loop run (fixed VUs) sends
  * more requests after the query gets faster. Compare latency and throughput
@@ -18,7 +19,7 @@
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { Trend, Rate } from 'k6/metrics';
-import { URL, describe, expect, uuidv4, getPersonalToken } from '../common/testimports.js';
+import { URL, describe, expect, uuidv4, getEnterpriseToken } from '../common/testimports.js';
 import { serviceOwners } from '../common/readTestdata.js';
 import { baseUrlCorrespondence, buildOptions } from '../common/config.js';
 export { setup as setup } from '../common/readTestdata.js';
@@ -56,15 +57,14 @@ export default function (data) {
 function searchCorrespondences(serviceOwner, endUser, traceCalls) {
     const traceparent = uuidv4();
     const tokenOptions = {
-        scopes: 'altinn:correspondence.read',
-        pid: endUser.ssn,
+        scopes: serviceOwner.scopes,
         orgno: serviceOwner.orgno,
         consumerOrgNo: serviceOwner.orgno,
         org: serviceOwner.org
     };
     const paramsWithToken = {
         headers: {
-            Authorization: 'Bearer ' + getPersonalToken(tokenOptions),
+            Authorization: 'Bearer ' + getEnterpriseToken(tokenOptions),
             traceparent: traceparent,
             'Content-Type': 'application/json',
             'Accept': '*/*, application/json',
