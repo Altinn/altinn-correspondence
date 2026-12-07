@@ -46,20 +46,6 @@ on:
                 required: true
                 default: false
                 type: boolean   
-            searchRole:
-                description: 'Role for search-correspondences.js'
-                required: true
-                default: 'RecipientAndSender'
-                type: choice
-                options:
-                - RecipientAndSender
-                - Recipient
-                - Sender
-            searchWindowDays:
-                description: 'Date window in days for search-correspondences.js. 0 omits the date filter.'
-                required: true
-                default: '3'
-                type: string
             testSuitePath:
                 description: 'Path to test suite to run'
                 required: true
@@ -116,16 +102,6 @@ on:
                 required: false
                 type: boolean   
                 default: false
-            searchRole:
-                description: 'Role for search-correspondences.js'
-                required: false
-                type: string
-                default: 'RecipientAndSender'
-            searchWindowDays:
-                description: 'Date window in days for search-correspondences.js. 0 omits the date filter.'
-                required: false
-                type: string
-                default: '3'
             testSuitePath:
                 description: 'Path to test suite to run'
                 required: false
@@ -191,5 +167,5 @@ jobs:
       env:
         API_ENVIRONMENT: ${{ inputs.environment }}
         API_VERSION: ${{ inputs.apiVersion }}
-        SEARCH_ROLE: ${{ inputs.searchRole }}
-        SEARCH_WINDOW_DAYS: ${{ inputs.searchWindowDays }}
+        SEARCH_ROLE: RecipientAndSender
+        SEARCH_WINDOW_DAYS: '30'

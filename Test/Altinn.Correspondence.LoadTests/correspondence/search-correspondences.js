@@ -13,7 +13,7 @@
  * between the before and after runs.
  *
  * SEARCH_ROLE           Recipient | Sender | RecipientAndSender (default RecipientAndSender)
- * SEARCH_WINDOW_DAYS    days back from now (default 3). 0 omits the date filter.
+ * SEARCH_WINDOW_DAYS    days back from now (default 30). 0 omits the date filter.
  * SEARCH_FROM, SEARCH_TO  ISO timestamps. When both are set they replace the window.
  */
 import http from 'k6/http';
@@ -34,7 +34,7 @@ const emptyResults = new Rate('search_empty');
 
 const traceCalls = (__ENV.traceCalls ?? 'false') === 'true';
 const searchRole = __ENV.SEARCH_ROLE || 'RecipientAndSender';
-const windowDays = (__ENV.SEARCH_WINDOW_DAYS ?? '3') === '' ? 3 : Number(__ENV.SEARCH_WINDOW_DAYS);
+const windowDays = (__ENV.SEARCH_WINDOW_DAYS ?? '30') === '' ? 30 : Number(__ENV.SEARCH_WINDOW_DAYS);
 const searchFrom = __ENV.SEARCH_FROM;
 const searchTo = __ENV.SEARCH_TO;
 
