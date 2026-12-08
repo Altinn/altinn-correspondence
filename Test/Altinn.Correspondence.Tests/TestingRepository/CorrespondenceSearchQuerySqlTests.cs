@@ -97,7 +97,7 @@ public class CorrespondenceSearchQuerySqlTests
         var repository = new CorrespondenceRepository(context, NullLogger<ICorrespondenceRepository>.Instance);
 
         return repository.BuildCorrespondenceSearchQuery(
-            "brg-troliv-varsling-correspondence",
+            "ttd-test-resource",
             1000,
             from,
             to,
