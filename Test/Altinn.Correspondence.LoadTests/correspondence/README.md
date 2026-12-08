@@ -56,7 +56,7 @@ cd Test/Altinn.Correspondence.LoadTests/correspondence
 ```shell
 TOKEN_GENERATOR_USERNAME=<username> TOKEN_GENERATOR_PASSWORD=<passwd> \
 k6 run <test-file> -e API_VERSION=v1 \
--e API_ENVIRONMENT=test> \
+-e API_ENVIRONMENT=<(test|staging|yt01)> \
 --vus=<vus> --duration=<duration>
 ```
 3. Refer to the k6 documentation for more information on usage.

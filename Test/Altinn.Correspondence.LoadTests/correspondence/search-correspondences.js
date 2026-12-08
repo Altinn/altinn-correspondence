@@ -34,7 +34,7 @@ const emptyResults = new Rate('search_empty');
 
 const traceCalls = (__ENV.traceCalls ?? 'false') === 'true';
 const searchRole = __ENV.SEARCH_ROLE || 'RecipientAndSender';
-const windowDays = (__ENV.SEARCH_WINDOW_DAYS ?? '30') === '' ? 30 : Number(__ENV.SEARCH_WINDOW_DAYS);
+const windowDays = (__ENV.SEARCH_WINDOW_DAYS == null || __ENV.SEARCH_WINDOW_DAYS === '') ? 30 : Number(__ENV.SEARCH_WINDOW_DAYS);
 const searchFrom = __ENV.SEARCH_FROM;
 const searchTo = __ENV.SEARCH_TO;
 
