@@ -5,6 +5,11 @@ on:
     inputs:
       environment:
         type: string
+      releaseOnly:
+        description: "Only run the release-version step"
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       environment:
@@ -17,8 +22,19 @@ on:
           - yt01
           - at22
           - at23
+      releaseOnly:
+        description: "Only run the release-version step"
+        type: boolean
+        required: false
+        default: false
 
 run-name: Deploy to ${{ inputs.environment }}
+
+# One run per environment. A newer run waits, so an in-progress publish is not
+# cancelled. Other environments use a different group and stay independent.
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.environment }}
+  cancel-in-progress: false
 
 jobs:
   get-version: 
@@ -66,6 +82,7 @@ jobs:
       with:
         environment: ${{ inputs.environment }}
         imageTag: ${{ needs.get-version.outputs.imageTag }}
+        releaseOnly: ${{ inputs.releaseOnly }}
         AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
         AZURE_ENVIRONMENT_KEY_VAULT_NAME: ${{ secrets.AZURE_ENVIRONMENT_KEY_VAULT_NAME }}
         AZURE_NAME_PREFIX: ${{ secrets.AZURE_NAME_PREFIX }}
@@ -78,3 +95,25 @@ jobs:
         MAINTENANCE_AD_GROUP_NAME: ${{ secrets.MAINTENANCE_AD_GROUP_NAME }}
         GRAFANA_MONITORING_PRINCIPAL_ID: ${{ secrets.GRAFANA_MONITORING_PRINCIPAL_ID }}
         CORRESPONDENCE_BLOB_GROUP_ID: ${{ secrets.CORRESPONDENCE_BLOB_GROUP_ID }}
+
+  update-manifests:
+    name: Update manifest image tags for at23
+    needs: [deploy, get-version]
+    if: ${{ inputs.environment == 'at23' && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Update manifest image tag
+        uses: ./.github/actions/update-manifests
+        with:
+          environment: ${{ inputs.environment }}
+          imageTag: ${{ needs.get-version.outputs.imageTag }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}

@@ -4,16 +4,25 @@ resources:
   - ../base
 patches:
   - target:
-      kind: OCIRepository
-      name: broker-app-sync
+      kind: Kustomization
+      name: correspondence-apps
     patch: |-
-      - op: replace
-        path: /spec/ref/tag
-        value: prod
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: correspondence-apps
+        namespace: product-correspondence
+      spec:
+        path: ./environments/prod
   - target:
       kind: OCIRepository
-      name: correspondence-app-sync
+      name: correspondence-manifests
     patch: |-
-      - op: replace
-        path: /spec/ref/tag
-        value: prod
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: OCIRepository
+      metadata:
+        name: correspondence-manifests
+        namespace: product-correspondence
+      spec:
+        ref:
+          tag: prod

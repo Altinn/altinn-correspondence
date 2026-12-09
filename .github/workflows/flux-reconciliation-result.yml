@@ -1,0 +1,116 @@
+name: Flux reconciliation result
+
+# Handles the rollout results that Flux sends from at23 (RFC 0019,
+# https://github.com/Altinn/altinn-platform/blob/main/rfcs/0019-flux-workflow-notifications.md).
+# GitHub starts repository_dispatch workflows only from the default branch.
+# A success or failure is posted to Slack. Other events are ignored.
+on:
+  repository_dispatch:
+    types:
+      - Kustomization/correspondence-apps.product-correspondence
+      - OCIRepository/correspondence-manifests.product-correspondence
+
+# The event has no trusted summary of its own. Unvalidated payload, only for
+# display; the record job validates the event.
+run-name: >-
+  ${{ github.event.client_payload.metadata.environment }}:
+  ${{ github.event.client_payload.involvedObject.name }}
+  ${{ github.event.client_payload.severity == 'error' && 'failed' || 'succeeded' }}
+
+permissions: {}
+
+jobs:
+  record:
+    name: Record the Flux result
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      outcome: ${{ steps.result.outputs.outcome }}
+      environment: ${{ steps.result.outputs.environment }}
+      revision: ${{ steps.result.outputs.revision }}
+      event_json: ${{ steps.result.outputs.event_json }}
+    steps:
+      # Fails for any sender other than the Flux dispatch App and for events of
+      # other subscriptions, so a failed run means an unexpected event, not a
+      # failed rollout.
+      - name: Read the Flux result
+        id: result
+        uses: Altinn/altinn-platform/actions/flux/read-reconciliation-result@1c7f2d7fc99eebaf55612468c49efefa6750b766 # main
+        with:
+          expected_sender_id: 352877119 # dis-flux-dispatch[bot]
+          product: correspondence
+          subscriptions: >-
+            [{"environment": "at23", "cluster": "dis-core-at23-aks", "namespace": "product-correspondence",
+            "kustomization": "correspondence-apps", "oci_repository": "correspondence-manifests"}]
+
+      - name: Record the result
+        env:
+          OUTCOME: ${{ steps.result.outputs.outcome }}
+          ENVIRONMENT: ${{ steps.result.outputs.environment }}
+          REVISION: ${{ steps.result.outputs.revision }}
+          EVENT_JSON: ${{ steps.result.outputs.event_json }}
+        run: |
+          resource=$(jq -r '"\(.involvedObject.kind)/\(.involvedObject.name)"' <<< "$EVENT_JSON")
+          {
+            echo "### ${OUTCOME}: ${resource} in ${ENVIRONMENT}"
+            echo
+            echo "- Artifact: \`${REVISION:-none}\`"
+            echo
+            echo '```text'
+            jq -r '.message' <<< "$EVENT_JSON" | tr -d '`'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  notify:
+    name: Post the Flux result to Slack
+    needs: record
+    if: needs.record.outputs.outcome == 'succeeded' || needs.record.outputs.outcome == 'failed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      OUTCOME: ${{ needs.record.outputs.outcome }}
+      ENVIRONMENT: ${{ needs.record.outputs.environment }}
+      REVISION: ${{ needs.record.outputs.revision }}
+      EVENT_JSON: ${{ needs.record.outputs.event_json }}
+    steps:
+      - name: Write the Slack message
+        env:
+          CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID_FOR_CI_CD_STATUS }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Slack reads &, < and > as markup, even in a code block.
+          jq -n \
+            --arg channel "${CHANNEL_ID}" \
+            --arg outcome "${OUTCOME}" \
+            --arg environment "${ENVIRONMENT}" \
+            --arg revision "${REVISION:-none}" \
+            --arg run_url "${RUN_URL}" \
+            --argjson event "${EVENT_JSON}" '
+            def escape: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
+            ($outcome == "failed") as $failed |
+            {
+              channel: $channel,
+              text: "Flux rollout \($outcome) in \($environment): \($event.involvedObject.kind)/\($event.involvedObject.name)",
+              attachments: [{
+                color: (if $failed then "#FF0000" else "#2EB67D" end),
+                blocks: [
+                  {type: "header", text: {type: "plain_text", text: "Flux rollout \($outcome) in \($environment)"}},
+                  {type: "section", text: {type: "mrkdwn", text: (
+                    "*Resource:* \($event.involvedObject.kind)/\($event.involvedObject.name)\n*Artifact:* \($revision)\n" +
+                    "*Reason:* \($event.reason)\n*Time:* \($event.timestamp)" | escape)}},
+                  {type: "section", text: {type: "mrkdwn", text: (
+                    "```" + ($event.message | gsub("`"; "") | escape | .[0:2900]) + "```")}},
+                  {type: "actions", elements: [
+                    {type: "button", text: {type: "plain_text", text: "View Run"}, url: $run_url}]}
+                ]
+              }]
+            }' > slack-payload.json
+
+      - name: Send the Slack message
+        uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
+        with:
+          errors: true
+          method: chat.postMessage
+          token: ${{ secrets.SLACK_BOT_TOKEN }}
+          payload-file-path: slack-payload.json

@@ -9,6 +9,10 @@ inputs:
   imageTag:
     description: "Docker image tag to deploy"
     required: true
+  releaseOnly:
+    description: "Only run the release-version step"
+    required: false
+    default: "false"
   AZURE_CLIENT_ID:
     description: "Azure Client ID"
     required: true
@@ -53,6 +57,7 @@ runs:
       uses: actions/checkout@v7
 
     - name: Update infrastructure
+      if: ${{ inputs.releaseOnly != 'true' }}
       uses: ./.github/actions/update-infrastructure
       with:
         region: "norwayeast"
@@ -70,6 +75,7 @@ runs:
         CORRESPONDENCE_BLOB_GROUP_ID: ${{ inputs.CORRESPONDENCE_BLOB_GROUP_ID }}
 
     - name: Migrate database
+      if: ${{ inputs.releaseOnly != 'true' }}
       uses: ./.github/actions/migrate-database
       with:
         region: "norwayeast"
@@ -83,6 +89,7 @@ runs:
         APIM_IP: ${{ inputs.APIM_IP }}
 
     - name: Release version
+      if: ${{ inputs.environment != 'at23' }}
       uses: ./.github/actions/release-version
       with:
         region: "norwayeast"
