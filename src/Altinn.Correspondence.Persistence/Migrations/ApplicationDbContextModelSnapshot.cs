@@ -360,6 +360,10 @@ namespace Altinn.Correspondence.Persistence.Migrations
                         .IsDescending(false, false, true, false)
                         .HasDatabaseName("IX_Correspondences_Sender_ResourceId_RequestedPublishTime");
 
+                    b.HasIndex("ServiceOwnerId", "ResourceId", "RequestedPublishTime", "Id")
+                        .IsDescending(false, false, true, false)
+                        .HasDatabaseName("IX_Correspondences_ServiceOwnerId_ResourceId_PublishTime");
+
                     b.ToTable("Correspondences", "correspondence");
                 });
 

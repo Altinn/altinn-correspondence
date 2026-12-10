@@ -56,6 +56,11 @@ public class ApplicationDbContext : DbContext
             .IsDescending(false, false, true, false)
             .HasDatabaseName("IX_Correspondences_Sender_ResourceId_RequestedPublishTime");
 
+        modelBuilder.Entity<CorrespondenceEntity>()
+            .HasIndex(c => new { c.ServiceOwnerId, c.ResourceId, c.RequestedPublishTime, c.Id })
+            .IsDescending(false, false, true, false)
+            .HasDatabaseName("IX_Correspondences_ServiceOwnerId_ResourceId_PublishTime");
+
         // Partial index for the unopened-confidential-correspondence reminder query.
         modelBuilder.Entity<CorrespondenceEntity>()
             .HasIndex(c => new { c.Recipient, c.RequestedPublishTime })

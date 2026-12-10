@@ -58,6 +58,7 @@ on:
                 - 'Test/Altinn.Correspondence.LoadTests/correspondence/get-correspondence.js'
                 - 'Test/Altinn.Correspondence.LoadTests/correspondence/get-correspondence-overview.js'
                 - 'Test/Altinn.Correspondence.LoadTests/correspondence/get-legacy-correspondences.js'
+                - 'Test/Altinn.Correspondence.LoadTests/correspondence/search-correspondences.js'
          
     workflow_call:
         inputs:
@@ -166,3 +167,5 @@ jobs:
       env:
         API_ENVIRONMENT: ${{ inputs.environment }}
         API_VERSION: ${{ inputs.apiVersion }}
+        SEARCH_ROLE: RecipientAndSender
+        SEARCH_WINDOW_DAYS: '30'

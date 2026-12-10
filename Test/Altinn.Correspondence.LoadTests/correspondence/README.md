@@ -29,7 +29,7 @@ For each iteration
 
 #### Get correspondence
 For each iteration:
-1. get a random enduser with token
+1. get a service owner enterprise token and a random enduser
 2. get correspondences for the enduser
 3. Get the details of the first correspondence in the list from 2. 
 4. Get the reference to dialog in dialogporten from 3.
@@ -38,7 +38,7 @@ For each iteration:
 
 #### Get correspondence overview
 For each iteration:
-1. get a random enduser with token
+1. get a service owner enterprise token and a random enduser
 2. get correspondences for the enduser
 3. Get the details of every correspondence in the list from 2.
 

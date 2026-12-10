@@ -135,6 +135,19 @@ archive_args=""
 if $breakpoint; then
     archive_args="-e breakpoint=true -e stages_target=$vus -e stages_duration=$duration -e abort_on_fail=$abort_on_fail"
 fi
+# Baked into the archive. Used by search-correspondences.js; other scripts ignore them.
+if [ -n "${SEARCH_ROLE:-}" ]; then
+    archive_args="$archive_args -e SEARCH_ROLE=$SEARCH_ROLE"
+fi
+if [ -n "${SEARCH_WINDOW_DAYS:-}" ]; then
+    archive_args="$archive_args -e SEARCH_WINDOW_DAYS=$SEARCH_WINDOW_DAYS"
+fi
+if [ -n "${SEARCH_FROM:-}" ]; then
+    archive_args="$archive_args -e SEARCH_FROM=$SEARCH_FROM"
+fi
+if [ -n "${SEARCH_TO:-}" ]; then
+    archive_args="$archive_args -e SEARCH_TO=$SEARCH_TO"
+fi
 # Create the k6 archive
 if ! k6 archive $filename \
      -e API_VERSION="$API_VERSION" \

@@ -5,7 +5,7 @@
  */
 import http from 'k6/http';
 import exec from 'k6/execution';
-import { URL, describe, expect, getPersonalToken, uuidv4 } from '../common/testimports.js';
+import { URL, describe, expect, getEnterpriseToken, uuidv4 } from '../common/testimports.js';
 import { serviceOwners } from "../common/readTestdata.js";
 import { baseUrlCorrespondence, buildOptions } from '../common/config.js';
 export { setup as setup } from "../common/readTestdata.js";
@@ -29,8 +29,7 @@ function getCorrespondence(serviceOwner, endUser, traceCalls) {
     var traceparent = uuidv4();
 
     const tokenOptions = {
-        scopes: "altinn:correspondence.read", 
-        pid: endUser.ssn,
+        scopes: serviceOwner.scopes,
         orgno: serviceOwner.orgno,
         consumerOrgNo: serviceOwner.orgno,
         org: serviceOwner.org
@@ -38,7 +37,7 @@ function getCorrespondence(serviceOwner, endUser, traceCalls) {
 
     var paramsWithToken = {
         headers: {
-            Authorization: "Bearer " + getPersonalToken(tokenOptions),
+            Authorization: "Bearer " + getEnterpriseToken(tokenOptions),
             traceparent: traceparent,
             'Content-Type': 'application/json',
             'Accept': '*/*, application/json',
