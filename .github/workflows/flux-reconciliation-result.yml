@@ -35,7 +35,7 @@ jobs:
       # failed rollout.
       - name: Read the Flux result
         id: result
-        uses: Altinn/altinn-platform/actions/flux/read-reconciliation-result@1c7f2d7fc99eebaf55612468c49efefa6750b766 # main
+        uses: Altinn/altinn-platform/actions/flux/read-reconciliation-result@1a139b5d21adf3d2110b50f8ab70985dd9c30853 # main
         with:
           expected_sender_id: 352877119 # dis-flux-dispatch[bot]
           product: correspondence
