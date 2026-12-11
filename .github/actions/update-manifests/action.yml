@@ -90,7 +90,7 @@ runs:
         echo "Publishing environments/${ENVIRONMENT} as correspondence-sync:${ENVIRONMENT}"
 
     - name: Publish app manifests artifact
-      uses: Altinn/altinn-platform/actions/flux/build-push-image@523f141da4f116fdd7331585396d83a5d7ade7ea # main
+      uses: Altinn/altinn-platform/actions/flux/build-push-image@1a139b5d21adf3d2110b50f8ab70985dd9c30853 # main
       with:
         image_name: correspondence/correspondence-sync
         tag: ${{ inputs.environment }}
@@ -100,7 +100,7 @@ runs:
         azure_tenant_id: ${{ inputs.AZURE_TENANT_ID }}
 
     - name: Publish syncroot artifact
-      uses: Altinn/altinn-platform/actions/flux/build-push-image@523f141da4f116fdd7331585396d83a5d7ade7ea # main
+      uses: Altinn/altinn-platform/actions/flux/build-push-image@1a139b5d21adf3d2110b50f8ab70985dd9c30853 # main
       with:
         image_name: correspondence/syncroot
         tag: ${{ inputs.environment }}
@@ -112,7 +112,7 @@ runs:
     - name: Trigger Flux reconcile
       if: inputs.environment == 'at23'
       continue-on-error: true
-      uses: Altinn/altinn-platform/actions/flux/trigger-reconcile@96629ce10dc68e839968fbae100e7372c46d1454 # main
+      uses: Altinn/altinn-platform/actions/flux/trigger-reconcile@1a139b5d21adf3d2110b50f8ab70985dd9c30853 # main
       with:
         url: https://ops.${{ inputs.environment }}.dis.altinn.cloud/flux-webhook
         receiver_name: correspondence-manifests
