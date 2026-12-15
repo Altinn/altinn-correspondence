@@ -10,3 +10,5 @@ patches:
 images:
   - name: ghcr.io/altinn/altinn-correspondence
     newTag: ${CORRESPONDENCE_IMAGE_TAG}
+  - name: ghcr.io/altinn/altinn-correspondence-migration
+    newTag: ${CORRESPONDENCE_IMAGE_TAG}

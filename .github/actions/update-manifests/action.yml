@@ -84,7 +84,7 @@ runs:
 
         # The committed file keeps ${CORRESPONDENCE_IMAGE_TAG}. The real tag is
         # written only into this staged copy.
-        yq -i '(.images[] | select(.name == "ghcr.io/altinn/altinn-correspondence") | .newTag) = strenv(IMAGE_TAG)' \
+        yq -i '(.images[] | select(.name == "ghcr.io/altinn/altinn-correspondence" or .name == "ghcr.io/altinn/altinn-correspondence-migration") | .newTag) = strenv(IMAGE_TAG)' \
           "$stage/environments/${ENVIRONMENT}/kustomization.yaml"
         echo "workdir=${stage}" >> "$GITHUB_OUTPUT"
         echo "Publishing environments/${ENVIRONMENT} as correspondence-sync:${ENVIRONMENT}"
