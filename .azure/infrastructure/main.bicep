@@ -23,6 +23,10 @@ param deploymentPrincipalId string
 @description('Object ID (Principal ID) of correspondence-prod-blob PIM group')
 param correspondenceBlobGroupId string
 
+@secure()
+@description('Object ID (Principal ID) of the DIS migration-job identity. Empty for environments not deployed to DIS.')
+param disMigrationJobPrincipalId string = ''
+
 var prodLikeEnvironment = environment == 'production' || environment == 'staging' || environment == 'yt01'
 var resourceGroupName = '${namePrefix}-rg'
 var standardTags = {
@@ -105,6 +109,21 @@ module postgresql '../modules/postgreSql/create.bicep' = {
     logAnalyticsWorkspaceId: containerAppEnv.outputs.logAnalyticsWorkspaceId
     auditLogAnalyticsWorkspaceId: containerAppEnv.outputs.auditLogAnalyticsWorkspaceId
     environment: environment
+  }
+}
+
+module disMigrationJobDatabaseAccess '../modules/postgreSql/addAdminAccess.bicep' = if (!empty(disMigrationJobPrincipalId)) {
+  scope: resourceGroup
+  name: 'databaseAccess-dis-migration-job'
+  dependsOn: [
+    postgresql
+  ]
+  params: {
+    tenantId: tenantId
+    principalId: disMigrationJobPrincipalId
+    appName: 'product-correspondence-migration-job'
+    namePrefix: namePrefix
+    principalType: 'ServicePrincipal'
   }
 }
 

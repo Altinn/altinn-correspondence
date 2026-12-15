@@ -64,6 +64,23 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           dockerImageBaseName: ghcr.io/altinn/altinn-correspondence
           imageTag: ${{ needs.get-version.outputs.imageTag }}
+  publish-migration:
+    name: Publish migration image
+    if: ${{ inputs.environment == 'at23' }}
+    runs-on: ubuntu-latest
+    needs: [get-version]
+    permissions:
+      packages: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: "Publish migration image"
+        uses: ./.github/actions/publish-image
+        with:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          dockerImageBaseName: ghcr.io/altinn/altinn-correspondence-migration
+          dockerfile: Dockerfile.migration
+          imageTag: ${{ needs.get-version.outputs.imageTag }}
   deploy:
     name: Deploy
     runs-on: self-hosted
@@ -95,10 +112,11 @@ jobs:
         MAINTENANCE_AD_GROUP_NAME: ${{ secrets.MAINTENANCE_AD_GROUP_NAME }}
         GRAFANA_MONITORING_PRINCIPAL_ID: ${{ secrets.GRAFANA_MONITORING_PRINCIPAL_ID }}
         CORRESPONDENCE_BLOB_GROUP_ID: ${{ secrets.CORRESPONDENCE_BLOB_GROUP_ID }}
+        DIS_MIGRATION_JOB_PRINCIPAL_ID: ${{ secrets.DIS_MIGRATION_JOB_PRINCIPAL_ID }}
 
   update-manifests:
     name: Update manifest image tags for at23
-    needs: [deploy, get-version]
+    needs: [deploy, get-version, publish-migration]
     if: ${{ inputs.environment == 'at23' && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
