@@ -20,6 +20,7 @@ using Altinn.Correspondence.Application.SmsNotificationLengthStatistics;
 using Altinn.Correspondence.API.Swagger;
 using Altinn.Correspondence.Application.PurgeDialogAndDeleteReminderForReadCorrespondences;
 using Altinn.Correspondence.Application.UpdateOldCorrespondencesWithDownloadAll;
+using Altinn.Correspondence.Application.ForwardCorrespondence;
 
 namespace Altinn.Correspondence.API.Controllers;
 
@@ -406,6 +407,40 @@ public class MaintenanceController(ILogger<MaintenanceController> logger) : Cont
     {
         _logger.LogInformation("Request to update old correspondences with download all received");
         var result = await handler.Process(request, HttpContext.User, cancellationToken);
+        return result.Match(
+            Ok,
+            Problem
+        );
+    }
+
+    /// <summary>
+    /// Check whether a correspondence can be forwarded.
+    /// A maintainer token grants the right to forward any correspondence, including ones that do not allow forwarding for recipients and attachments the caller would not otherwise have access to.
+    /// Attachment expiry and the 10 MB size limit still apply.
+    /// </summary>
+    /// <remarks>
+    /// Requires scope: <br/>
+    /// - altinn:correspondence.maintenance <br />
+    /// </remarks>
+    /// <response code="200">Whether the correspondence can be forwarded, and any attachment constraints</response>
+    /// <response code="401">Unauthorized</response>
+    /// <response code="403">Forbidden</response>
+    /// <response code="404">Correspondence not found</response>
+    [HttpGet]
+    [Route("{correspondenceId:guid}/forward/check")]
+    [Authorize(Policy = AuthorizationConstants.Maintenance)]
+    [Produces("application/json")]
+    [ProducesResponseType(typeof(CanCorrespondenceBeForwardedResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> CanCorrespondenceBeForwarded(
+        Guid correspondenceId,
+        [FromServices] CanCorrespondenceBeForwardedHandler handler,
+        CancellationToken cancellationToken)
+    {
+        _logger.LogInformation("Checking if correspondence can be forwarded: {correspondenceId}", correspondenceId);
+        var result = await handler.Process(correspondenceId, HttpContext.User, cancellationToken);
         return result.Match(
             Ok,
             Problem

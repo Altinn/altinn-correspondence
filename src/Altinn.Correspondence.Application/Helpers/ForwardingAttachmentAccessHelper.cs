@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Altinn.Correspondence.Common.Helpers;
 using Altinn.Correspondence.Core.Models.Entities;
 using Altinn.Correspondence.Core.Models.Enums;
 using Altinn.Correspondence.Core.Repositories;
@@ -22,11 +23,18 @@ public class ForwardingAttachmentAccessHelper(
         ClaimsPrincipal user,
         CancellationToken cancellationToken)
     {
-        var inaccessibleAttachment = await GetFirstInaccessibleAttachment(user, correspondence, cancellationToken);
-        if (inaccessibleAttachment is not null)
+        if (user.CallingAsMaintainer())
         {
-            logger.LogInformation("User lacks access to attachment resource {ResourceId} on correspondence {CorrespondenceId}", inaccessibleAttachment.ResourceId, correspondence.Id);
-            return ForwardingConstraints.NotAccessToAllAttachments;
+            logger.LogInformation("Maintainer token grants access to forward correspondence {CorrespondenceId} and its attachments", correspondence.Id);
+        }
+        else
+        {
+            var inaccessibleAttachment = await GetFirstInaccessibleAttachment(user, correspondence, cancellationToken);
+            if (inaccessibleAttachment is not null)
+            {
+                logger.LogInformation("User lacks access to attachment resource {ResourceId} on correspondence {CorrespondenceId}", inaccessibleAttachment.ResourceId, correspondence.Id);
+                return ForwardingConstraints.NotAccessToAllAttachments;
+            }
         }
         if (HasExpiringAttachments(correspondence))
         {

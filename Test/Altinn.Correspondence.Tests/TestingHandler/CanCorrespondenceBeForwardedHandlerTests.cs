@@ -164,6 +164,65 @@ public class CanCorrespondenceBeForwardedHandlerTests
     }
 
     [Fact]
+    public async Task Process_MaintainerWhenForwardingNotAllowed_ReturnsAllowForwardingTrue()
+    {
+        var correspondence = SetupCorrespondence(allowForwarding: false, "a.pdf");
+        SetupAttachmentAccess(hasAccess: false);
+        SetupTotalAttachmentSize(correspondence.Id, 1);
+
+        var result = await _handler.Process(correspondence.Id, CreateMaintainer(), CancellationToken.None);
+
+        Assert.True(result.IsT0);
+        Assert.True(result.AsT0.AllowForwarding);
+        Assert.Equal(ForwardingConstraints.None, result.AsT0.ForwardingConstraints);
+        VerifyAttachmentAccessNeverChecked();
+    }
+
+    [Fact]
+    public async Task Process_MaintainerWithoutAccessToAllAttachments_SkipsAccessConstraint()
+    {
+        var correspondence = SetupCorrespondence(allowForwarding: true, "a.pdf");
+        SetupAttachmentAccess(hasAccess: false);
+        SetupTotalAttachmentSize(correspondence.Id, 1);
+
+        var result = await _handler.Process(correspondence.Id, CreateMaintainer(), CancellationToken.None);
+
+        Assert.True(result.IsT0);
+        Assert.True(result.AsT0.AllowForwarding);
+        Assert.Equal(ForwardingConstraints.None, result.AsT0.ForwardingConstraints);
+        VerifyAttachmentAccessNeverChecked();
+    }
+
+    [Fact]
+    public async Task Process_MaintainerWithExpiringAttachment_StillReturnsExpiringAttachments()
+    {
+        var correspondence = SetupCorrespondence(allowForwarding: false, builder => builder
+            .WithAttachment("a.pdf", DateTimeOffset.UtcNow.AddDays(30)));
+        SetupAttachmentAccess(hasAccess: false);
+
+        var result = await _handler.Process(correspondence.Id, CreateMaintainer(), CancellationToken.None);
+
+        Assert.True(result.IsT0);
+        Assert.True(result.AsT0.AllowForwarding);
+        Assert.Equal(ForwardingConstraints.ExpiringAttachments, result.AsT0.ForwardingConstraints);
+        VerifyAttachmentAccessNeverChecked();
+    }
+
+    [Fact]
+    public async Task Process_MaintainerWithAttachmentsOver10MB_StillReturnsAttachmentsExceedMaxLimit()
+    {
+        var correspondence = SetupCorrespondence(allowForwarding: true, "a.pdf");
+        SetupTotalAttachmentSize(correspondence.Id, 10_000_001);
+
+        var result = await _handler.Process(correspondence.Id, CreateMaintainer(), CancellationToken.None);
+
+        Assert.True(result.IsT0);
+        Assert.True(result.AsT0.AllowForwarding);
+        Assert.Equal(ForwardingConstraints.AttachmentsExceedMaxLimit, result.AsT0.ForwardingConstraints);
+        VerifyAttachmentAccessNeverChecked();
+    }
+
+    [Fact]
     public async Task Process_ForwardingAllowedWithoutAccessToAllAttachmentsAndExpiringAttachment_NotAccessToAllAttachmentsTakesPrecedence()
     {
         var correspondence = SetupCorrespondence(allowForwarding: true, builder => builder
@@ -225,6 +284,12 @@ public class CanCorrespondenceBeForwardedHandlerTests
     private static ClaimsPrincipal CreateUser()
     {
         var identity = new ClaimsIdentity([new Claim("c", $"{UrnConstants.PersonIdAttribute}:01819012012")], "TestAuthType");
+        return new ClaimsPrincipal(identity);
+    }
+
+    private static ClaimsPrincipal CreateMaintainer()
+    {
+        var identity = new ClaimsIdentity([new Claim("scope", AuthorizationConstants.MaintenanceScope)], "TestAuthType");
         return new ClaimsPrincipal(identity);
     }
 }

@@ -78,5 +78,11 @@ namespace Altinn.Correspondence.Common.Helpers
             var scope = user?.Claims.FirstOrDefault(c => c.Type == "scope")?.Value;
             return scope?.Contains("altinn:correspondence.read") ?? false;
         }
+
+        public static bool CallingAsMaintainer(this ClaimsPrincipal? user)
+        {
+            var scope = user?.Claims.FirstOrDefault(c => c.Type == "scope")?.Value;
+            return scope?.Contains(AuthorizationConstants.MaintenanceScope) ?? false;
+        }
     }
 }

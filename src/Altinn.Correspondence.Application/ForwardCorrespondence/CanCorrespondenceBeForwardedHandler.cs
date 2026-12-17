@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Altinn.Correspondence.Common.Helpers;
 using Altinn.Correspondence.Core.Models.Enums;
 using Altinn.Correspondence.Core.Repositories;
 using Microsoft.Extensions.Logging;
@@ -19,19 +20,24 @@ public class CanCorrespondenceBeForwardedHandler(
             logger.LogError("Forwarding check attempted without authenticated user context");
             return AuthorizationErrors.NoAccessToResource;
         }
+        var callingAsMaintainer = user.CallingAsMaintainer();
         var allowForwarding = await correspondenceRepository.DoesCorrespondenceAllowForwarding(correspondenceId, cancellationToken);
         if (allowForwarding is null)
         {
             logger.LogWarning("Correspondence {CorrespondenceId} not found", correspondenceId);
             return CorrespondenceErrors.CorrespondenceNotFound;
         }
-        if (!allowForwarding.Value)
+        if (!allowForwarding.Value && !callingAsMaintainer)
         {
             return new CanCorrespondenceBeForwardedResponse
             {
                 AllowForwarding = false,
                 ForwardingConstraints = ForwardingConstraints.None
             };
+        }
+        if (!allowForwarding.Value)
+        {
+            logger.LogInformation("Maintainer token grants the right to forward correspondence {CorrespondenceId} even though forwarding is not allowed for recipients", correspondenceId);
         }
         var correspondence = await correspondenceRepository.GetCorrespondenceById(correspondenceId, false, true, false, cancellationToken);
         if (correspondence is null)
