@@ -12,6 +12,8 @@ spec:
       kind: Deployment
       name: correspondence
       namespace: product-correspondence
+  dependsOn:
+    - name: correspondence-migration
   # Filled from ConfigMap correspondence-vars in product-correspondence.
   # Keys: AZURE_ENVIRONMENT_KEY_VAULT_NAME, AZURE_SUBSCRIPTION_ID.
   # The vault URL is https://<name>.vault.azure.net. The database connection

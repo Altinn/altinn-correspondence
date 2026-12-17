@@ -26,3 +26,26 @@ patches:
       spec:
         ref:
           tag: prod
+  - target:
+      kind: Kustomization
+      name: correspondence-migration
+    patch: |-
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: correspondence-migration
+        namespace: product-correspondence
+      spec:
+        path: ./environments/prod/migration
+  - target:
+      kind: OCIRepository
+      name: correspondence-migration
+    patch: |-
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: OCIRepository
+      metadata:
+        name: correspondence-migration
+        namespace: product-correspondence
+      spec:
+        ref:
+          tag: prod

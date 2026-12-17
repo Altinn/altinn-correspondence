@@ -1,0 +1,30 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: correspondence-migration
+  namespace: product-correspondence
+spec:
+  interval: 10m
+  provider: azure
+  url: oci://altinncr.azurecr.io/correspondence/correspondence-migration
+  ref:
+    tag: unset
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: correspondence-migration
+  namespace: product-correspondence
+spec:
+  interval: 10m
+  # Outlasts the Job's 90-minute deadline.
+  timeout: 95m
+  wait: true
+  # A Job's pod template is immutable, so a new image tag replaces the Job.
+  force: true
+  path: ./environments/at23/migration
+  prune: true
+  sourceRef:
+    kind: OCIRepository
+    name: correspondence-migration
+  targetNamespace: product-correspondence
