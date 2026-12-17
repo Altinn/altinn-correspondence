@@ -29,6 +29,7 @@ param disMigrationJobPrincipalId string = ''
 
 var prodLikeEnvironment = environment == 'production' || environment == 'staging' || environment == 'yt01'
 var resourceGroupName = '${namePrefix}-rg'
+var disMigrationJobName = 'product-correspondence-migration-job'
 var standardTags = {
   finops_environment: environment
   finops_product: 'melding'
@@ -109,6 +110,7 @@ module postgresql '../modules/postgreSql/create.bicep' = {
     logAnalyticsWorkspaceId: containerAppEnv.outputs.logAnalyticsWorkspaceId
     auditLogAnalyticsWorkspaceId: containerAppEnv.outputs.auditLogAnalyticsWorkspaceId
     environment: environment
+    migrationUsername: empty(disMigrationJobPrincipalId) ? '${namePrefix}-migration-identity' : disMigrationJobName
   }
 }
 
@@ -121,7 +123,7 @@ module disMigrationJobDatabaseAccess '../modules/postgreSql/addAdminAccess.bicep
   params: {
     tenantId: tenantId
     principalId: disMigrationJobPrincipalId
-    appName: 'product-correspondence-migration-job'
+    appName: disMigrationJobName
     namePrefix: namePrefix
     principalType: 'ServicePrincipal'
   }

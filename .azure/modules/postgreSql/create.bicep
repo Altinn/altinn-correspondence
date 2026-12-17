@@ -9,6 +9,7 @@ param prodLikeEnvironment bool
 param logAnalyticsWorkspaceId string = ''
 param auditLogAnalyticsWorkspaceId string = ''
 param environment string
+param migrationUsername string
 
 var databaseName = 'correspondence'
 var poolSize = prodLikeEnvironment ? 50 : 25
@@ -394,7 +395,7 @@ module saveMigrationConnectionString '../keyvault/upsertSecret.bicep' = {
   params: {	
     destKeyVaultName: environmentKeyVaultName
     secretName: 'correspondence-migration-connection-string'	
-    secretValue: 'Host=${postgres.properties.fullyQualifiedDomainName};Database=${databaseName};Port=5432;Username=${namePrefix}-migration-identity;Ssl Mode=Require;Maximum Pool Size=5;options=-c role=azure_pg_admin;'	
+    secretValue: 'Host=${postgres.properties.fullyQualifiedDomainName};Database=${databaseName};Port=5432;Username=${migrationUsername};Ssl Mode=Require;Maximum Pool Size=5;options=-c role=azure_pg_admin;'	
   }	
 }
 
