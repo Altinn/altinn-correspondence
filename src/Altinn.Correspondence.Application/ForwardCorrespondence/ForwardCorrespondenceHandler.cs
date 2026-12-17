@@ -43,16 +43,24 @@ public class ForwardCorrespondenceHandler(
             logger.LogWarning("Correspondence {CorrespondenceId} not found", request.CorrespondenceId);
             return CorrespondenceErrors.CorrespondenceNotFound;
         }
-        var userHasAccess = await altinnAuthorizationService.CheckAccessAsRecipient(user, correspondence, cancellationToken);
-        if (!userHasAccess)
+        var callingAsMaintainer = user.CallingAsMaintainer();
+        if (callingAsMaintainer)
         {
-            logger.LogWarning("Access denied for correspondence {CorrespondenceId} - user does not have recipient access", request.CorrespondenceId);
-            return AuthorizationErrors.NoAccessToResource;
+            logger.LogInformation("Maintainer token grants the right to forward correspondence {CorrespondenceId}", request.CorrespondenceId);
         }
-        if (!correspondence.AllowForwarding)
+        else
         {
-            logger.LogWarning("Correspondence {CorrespondenceId} does not allow forwarding", request.CorrespondenceId);
-            return CorrespondenceErrors.ForwardingNotAllowed;
+            var userHasAccess = await altinnAuthorizationService.CheckAccessAsRecipient(user, correspondence, cancellationToken);
+            if (!userHasAccess)
+            {
+                logger.LogWarning("Access denied for correspondence {CorrespondenceId} - user does not have recipient access", request.CorrespondenceId);
+                return AuthorizationErrors.NoAccessToResource;
+            }
+            if (!correspondence.AllowForwarding)
+            {
+                logger.LogWarning("Correspondence {CorrespondenceId} does not allow forwarding", request.CorrespondenceId);
+                return CorrespondenceErrors.ForwardingNotAllowed;
+            }
         }
         var forwardWithAttachments = false;
         if (request.IncludeAttachments && correspondence.Content.Attachments.Any())

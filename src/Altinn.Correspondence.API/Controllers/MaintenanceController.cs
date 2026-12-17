@@ -21,6 +21,7 @@ using Altinn.Correspondence.API.Swagger;
 using Altinn.Correspondence.Application.PurgeDialogAndDeleteReminderForReadCorrespondences;
 using Altinn.Correspondence.Application.UpdateOldCorrespondencesWithDownloadAll;
 using Altinn.Correspondence.Application.ForwardCorrespondence;
+using Altinn.Correspondence.API.Models;
 
 namespace Altinn.Correspondence.API.Controllers;
 
@@ -409,6 +410,50 @@ public class MaintenanceController(ILogger<MaintenanceController> logger) : Cont
         var result = await handler.Process(request, HttpContext.User, cancellationToken);
         return result.Match(
             Ok,
+            Problem
+        );
+    }
+
+    /// <summary>
+    /// Forward a correspondence to an email address.
+    /// A maintainer token grants the right to forward any correspondence, including ones that do not allow forwarding for recipients and attachments the caller would not otherwise have access to.
+    /// Attachment expiry and the 10 MB size limit still prevent attachments from being included.
+    /// The token must still resolve to a party in Altinn Register, which is stored as the party that forwarded the correspondence.
+    /// </summary>
+    /// <remarks>
+    /// Requires scope: <br/>
+    /// - altinn:correspondence.maintenance <br />
+    /// </remarks>
+    /// <response code="200">Returns the forwarding event id</response>
+    /// <response code="400">The request cannot be forwarded</response>
+    /// <response code="401">Unauthorized</response>
+    /// <response code="403">Forbidden</response>
+    /// <response code="404">Correspondence not found</response>
+    [HttpPost]
+    [Route("{correspondenceId:guid}/forward")]
+    [Authorize(Policy = AuthorizationConstants.Maintenance)]
+    [Produces("application/json")]
+    [ProducesResponseType(typeof(Guid), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> ForwardCorrespondence(
+        Guid correspondenceId,
+        [FromBody] ForwardCorrespondenceRequestExt request,
+        [FromServices] ForwardCorrespondenceHandler handler,
+        CancellationToken cancellationToken)
+    {
+        _logger.LogInformation("Processing forwarding request for correspondence: {correspondenceId}", correspondenceId);
+        var result = await handler.Process(new ForwardCorrespondenceRequest
+        {
+            CorrespondenceId = correspondenceId,
+            ForwardTo = request.ForwardTo,
+            ForwardingText = request.ForwardingText,
+            IncludeAttachments = request.IncludeAttachments
+        }, HttpContext.User, cancellationToken);
+        return result.Match(
+            forwardingEventId => Ok(forwardingEventId),
             Problem
         );
     }

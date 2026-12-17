@@ -145,6 +145,77 @@ public class ForwardCorrespondenceHandlerTests
     }
 
     [Fact]
+    public async Task Process_MaintainerWithoutRecipientAccess_ForwardsCorrespondence()
+    {
+        var correspondence = BuildReadCorrespondence();
+        var request = BuildRequest(correspondence.Id);
+        var forwardingEventId = SetupCorrespondence(correspondence, hasAccess: false);
+        SetupComposedEmailSuccess();
+
+        var result = await _handler.Process(request, CreateMaintainer(), CancellationToken.None);
+
+        Assert.True(result.IsT0);
+        Assert.Equal(forwardingEventId, result.AsT0);
+        _altinnAuthorizationServiceMock.Verify(x => x.CheckAccessAsRecipient(
+            It.IsAny<ClaimsPrincipal>(), It.IsAny<CorrespondenceEntity>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Process_MaintainerWhenForwardingNotAllowed_ForwardsCorrespondence()
+    {
+        var correspondence = new CorrespondenceEntityBuilder()
+            .WithAllowForwarding(false)
+            .WithStatus(CorrespondenceStatus.Published)
+            .WithStatus(CorrespondenceStatus.Read)
+            .Build();
+        var request = BuildRequest(correspondence.Id);
+        var forwardingEventId = SetupCorrespondence(correspondence, hasAccess: false);
+        SetupComposedEmailSuccess();
+
+        var result = await _handler.Process(request, CreateMaintainer(), CancellationToken.None);
+
+        Assert.True(result.IsT0);
+        Assert.Equal(forwardingEventId, result.AsT0);
+    }
+
+    [Fact]
+    public async Task Process_MaintainerIncludeAttachmentsWithoutAttachmentAccess_ForwardsWithAttachments()
+    {
+        var correspondence = BuildReadCorrespondenceWithAttachments("a.pdf");
+        var request = BuildRequest(correspondence.Id, includeAttachments: true);
+        var forwardingEventId = SetupCorrespondence(correspondence, hasAccess: false);
+        SetupAttachmentAccess(hasAccess: false);
+        SetupTotalAttachmentSize(correspondence.Id, 1);
+        SetupComposedEmailSuccess();
+
+        var result = await _handler.Process(request, CreateMaintainer(), CancellationToken.None);
+
+        Assert.True(result.IsT0);
+        Assert.Equal(forwardingEventId, result.AsT0);
+        VerifyAttachmentAccessNeverChecked();
+        _forwardingEventRepositoryMock.Verify(x => x.AddForwardingEventForSync(
+            It.Is<CorrespondenceForwardingEventEntity>(e => e.IncludeAttachments == true),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Process_MaintainerIncludeAttachmentsOver10MB_ForwardsWithoutAttachments()
+    {
+        var correspondence = BuildReadCorrespondenceWithAttachments("a.pdf");
+        var request = BuildRequest(correspondence.Id, includeAttachments: true);
+        var forwardingEventId = SetupCorrespondence(correspondence, hasAccess: false);
+        SetupTotalAttachmentSize(correspondence.Id, 10_000_001);
+        SetupComposedEmailSuccess();
+
+        var result = await _handler.Process(request, CreateMaintainer(), CancellationToken.None);
+
+        Assert.True(result.IsT0);
+        Assert.Equal(forwardingEventId, result.AsT0);
+        VerifyForwardedWithoutAttachments();
+        VerifyAttachmentAccessNeverChecked();
+    }
+
+    [Fact]
     public async Task Process_ForwardingNotAllowedAndInvalidEmail_ReturnsForwardingNotAllowed()
     {
         var correspondence = new CorrespondenceEntityBuilder()
@@ -688,6 +759,16 @@ public class ForwardCorrespondenceHandlerTests
     private static ClaimsPrincipal CreateUser()
     {
         var identity = new ClaimsIdentity([new Claim("c", $"{UrnConstants.PersonIdAttribute}:01819012012")], "TestAuthType");
+        return new ClaimsPrincipal(identity);
+    }
+
+    private static ClaimsPrincipal CreateMaintainer()
+    {
+        var identity = new ClaimsIdentity(
+        [
+            new Claim("scope", AuthorizationConstants.MaintenanceScope),
+            new Claim("c", $"{UrnConstants.PersonIdAttribute}:01819012012")
+        ], "TestAuthType");
         return new ClaimsPrincipal(identity);
     }
 }
