@@ -132,6 +132,8 @@ jobs:
         with:
           environment: ${{ inputs.environment }}
           imageTag: ${{ needs.get-version.outputs.imageTag }}
+          # Without releaseOnly, flux-reconciliation-result.yml publishes the API after the migration succeeds.
+          package: ${{ inputs.releaseOnly && 'apps' || 'migration' }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}

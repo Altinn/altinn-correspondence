@@ -79,7 +79,7 @@ runs:
         DIS_MIGRATION_JOB_PRINCIPAL_ID: ${{ inputs.DIS_MIGRATION_JOB_PRINCIPAL_ID }}
 
     - name: Migrate database
-      if: ${{ inputs.releaseOnly != 'true' }}
+      if: ${{ inputs.releaseOnly != 'true' && inputs.environment != 'at23' }}
       uses: ./.github/actions/migrate-database
       with:
         region: "norwayeast"
