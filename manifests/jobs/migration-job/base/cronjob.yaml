@@ -28,10 +28,8 @@ spec:
           serviceAccountName: migration-job
           containers:
             - name: migration-job
-              # Same image as the API. The published entrypoint is the API, so
-              # this CronJob stays suspended. Unsuspend only after the image
-              # runs the EF migration bundle.
-              image: ghcr.io/altinn/altinn-correspondence:set-by-ci
+              # Built from Dockerfile.migration. Runs the EF migrations bundle.
+              image: ghcr.io/altinn/altinn-correspondence-migration:set-by-ci
               env:
                 - name: DOTNET_ENVIRONMENT
                   value: set-by-env

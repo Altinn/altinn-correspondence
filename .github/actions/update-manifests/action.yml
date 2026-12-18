@@ -8,6 +8,9 @@ inputs:
   imageTag:
     description: "Image tag to set (e.g., 1.3.0-8e5441a)"
     required: true
+  package:
+    description: "Manifests package to publish: apps or migration"
+    required: true
   AZURE_CLIENT_ID:
     description: "Client ID of the app registration trusted by this workflow's federated credential"
     required: true
@@ -26,10 +29,16 @@ runs:
       env:
         ENVIRONMENT: ${{ inputs.environment }}
         IMAGE_TAG: ${{ inputs.imageTag }}
+        PACKAGE: ${{ inputs.package }}
       run: |
         case "$ENVIRONMENT" in
           yt01|tt02|at23|prod) ;;
           *) echo "::error::Invalid environment: '$ENVIRONMENT' (must be yt01, tt02, at23, or prod)"; exit 1 ;;
+        esac
+
+        case "$PACKAGE" in
+          apps|migration) ;;
+          *) echo "::error::Invalid package: '$PACKAGE' (must be apps or migration)"; exit 1 ;;
         esac
 
         if [[ ! "$IMAGE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9]+)?$ ]]; then
@@ -60,22 +69,45 @@ runs:
       env:
         ENVIRONMENT: ${{ inputs.environment }}
         IMAGE_TAG: ${{ inputs.imageTag }}
+        PACKAGE: ${{ inputs.package }}
       run: |
         set -euo pipefail
         src="manifests/environments/${ENVIRONMENT}"
-        if [ ! -f "${src}/kustomization.yaml" ]; then
-          echo "::error::Missing ${src}/kustomization.yaml"
+        case "$PACKAGE" in
+          apps)
+            entry="$src"
+            image_name="correspondence/correspondence-sync"
+            ;;
+          migration)
+            entry="$src/migration"
+            image_name="correspondence/correspondence-migration"
+            ;;
+        esac
+        if [ ! -f "${entry}/kustomization.yaml" ]; then
+          echo "::error::Missing ${entry}/kustomization.yaml"
           exit 1
         fi
 
         # One tag per environment. The artifact keeps the shared bases this
         # environment kustomization references, and no other environment folder,
         # so an at23 publish cannot replace tt02, yt01, or prod.
-        stage="${RUNNER_TEMP}/correspondence-sync"
+        stage="${RUNNER_TEMP}/correspondence-${PACKAGE}"
         rm -rf "$stage"
         mkdir -p "$stage/environments"
-        cp -a manifests/common manifests/apps manifests/jobs "$stage/"
-        cp -a "$src" "$stage/environments/${ENVIRONMENT}"
+        if [ "$PACKAGE" = "apps" ]; then
+          cp -a manifests/common manifests/apps manifests/jobs "$stage/"
+          cp -a "$src" "$stage/environments/${ENVIRONMENT}"
+          # The migration package carries these.
+          rm -rf "$stage/jobs/migration" "$stage/environments/${ENVIRONMENT}/migration"
+          staged_entry="$stage/environments/${ENVIRONMENT}"
+        else
+          mkdir -p "$stage/jobs" "$stage/environments/${ENVIRONMENT}"
+          cp -a manifests/jobs/migration "$stage/jobs/"
+          cp -a "$entry" "$stage/environments/${ENVIRONMENT}/migration"
+          staged_entry="$stage/environments/${ENVIRONMENT}/migration"
+          yq -i '.spec.template.metadata.annotations."deploy-run" = (strenv(GITHUB_RUN_ID) + "-" + strenv(GITHUB_RUN_ATTEMPT))' \
+            "$stage/jobs/migration/base/job.yaml"
+        fi
         others="$(find "$stage/environments" -mindepth 1 -maxdepth 1 -type d ! -name "$ENVIRONMENT" -printf '%f\n')"
         if [ -n "$others" ]; then
           echo "::error::Refusing to publish other environments: ${others}"
@@ -84,15 +116,16 @@ runs:
 
         # The committed file keeps ${CORRESPONDENCE_IMAGE_TAG}. The real tag is
         # written only into this staged copy.
-        yq -i '(.images[] | select(.name == "ghcr.io/altinn/altinn-correspondence") | .newTag) = strenv(IMAGE_TAG)' \
-          "$stage/environments/${ENVIRONMENT}/kustomization.yaml"
+        yq -i '(.images[] | select(.name == "ghcr.io/altinn/altinn-correspondence" or .name == "ghcr.io/altinn/altinn-correspondence-migration") | .newTag) = strenv(IMAGE_TAG)' \
+          "$staged_entry/kustomization.yaml"
         echo "workdir=${stage}" >> "$GITHUB_OUTPUT"
-        echo "Publishing environments/${ENVIRONMENT} as correspondence-sync:${ENVIRONMENT}"
+        echo "image_name=${image_name}" >> "$GITHUB_OUTPUT"
+        echo "Publishing ${entry} as ${image_name}:${ENVIRONMENT}"
 
-    - name: Publish app manifests artifact
+    - name: Publish ${{ inputs.package }} manifests artifact
       uses: Altinn/altinn-platform/actions/flux/build-push-image@523f141da4f116fdd7331585396d83a5d7ade7ea # main
       with:
-        image_name: correspondence/correspondence-sync
+        image_name: ${{ steps.artifact.outputs.image_name }}
         tag: ${{ inputs.environment }}
         workdir: ${{ steps.artifact.outputs.workdir }}
         azure_subscription_id: ${{ inputs.AZURE_SUBSCRIPTION_ID }}

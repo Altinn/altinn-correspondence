@@ -12,5 +12,6 @@ param storageAccountName = readEnvironmentVariable('STORAGE_ACCOUNT_NAME')
 param storageAccountSku = readEnvironmentVariable('STORAGE_ACCOUNT_SKU')
 param correspondenceBlobGroupId = readEnvironmentVariable('CORRESPONDENCE_BLOB_GROUP_ID')
 param grafanaMonitoringPrincipalId = readEnvironmentVariable('GRAFANA_MONITORING_PRINCIPAL_ID')
+param disMigrationJobPrincipalId = readEnvironmentVariable('DIS_MIGRATION_JOB_PRINCIPAL_ID', '')
 
 param deploymentPrincipalId = readEnvironmentVariable('DEPLOYMENT_PRINCIPAL_ID')

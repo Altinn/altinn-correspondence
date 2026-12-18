@@ -1,0 +1,40 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /app
+
+RUN dotnet tool install --global dotnet-ef --version 10.0.*
+ENV PATH="${PATH}:/root/.dotnet/tools"
+
+# Copy csproj files explicitly and restore as distinct layers
+COPY ["src/Altinn.Correspondence.Common/Altinn.Correspondence.Common.csproj", "src/Altinn.Correspondence.Common/"]
+COPY ["src/Altinn.Correspondence.Core/Altinn.Correspondence.Core.csproj", "src/Altinn.Correspondence.Core/"]
+COPY ["src/Altinn.Correspondence.Persistence/Altinn.Correspondence.Persistence.csproj", "src/Altinn.Correspondence.Persistence/"]
+COPY ["src/Altinn.Correspondence.Integrations/Altinn.Correspondence.Integrations.csproj", "src/Altinn.Correspondence.Integrations/"]
+COPY ["src/Altinn.Correspondence.Application/Altinn.Correspondence.Application.csproj", "src/Altinn.Correspondence.Application/"]
+COPY ["src/Altinn.Correspondence.API/Altinn.Correspondence.API.csproj", "src/Altinn.Correspondence.API/"]
+RUN dotnet restore ./src/Altinn.Correspondence.API/Altinn.Correspondence.API.csproj
+
+# Copy everything else and build the migrations bundle
+COPY src ./src
+RUN dotnet ef migrations bundle \
+    --project ./src/Altinn.Correspondence.Persistence \
+    --startup-project ./src/Altinn.Correspondence.API \
+    --self-contained -r linux-x64 \
+    -o ./out/efbundle
+
+# The bundle is self-contained, so the runtime image only needs the native dependencies
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0 AS final
+WORKDIR /app
+
+COPY --from=build /app/out/efbundle .
+# ApplicationDbContextFactory requires appsettings.json in the working directory
+COPY --from=build /app/src/Altinn.Correspondence.API/appsettings.json .
+
+# Create non-root user (tolerate if it already exists)
+RUN groupadd -r dotnet || true \
+    && useradd -r -g dotnet -d /app -s /usr/sbin/nologin dotnet || true
+
+# The bundle unpacks itself on start, and the dotnet user cannot write to its home (/app)
+ENV DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp
+
+USER dotnet
+ENTRYPOINT [ "./efbundle" ]

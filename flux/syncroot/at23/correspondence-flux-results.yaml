@@ -28,6 +28,8 @@ spec:
   eventSources:
     - kind: Kustomization
       name: correspondence-apps
+    - kind: Kustomization
+      name: correspondence-migration
   inclusionList:
     - "^Health check passed in "
   eventMetadata:
@@ -52,6 +54,10 @@ spec:
       name: correspondence-apps
     - kind: OCIRepository
       name: correspondence-manifests
+    - kind: Kustomization
+      name: correspondence-migration
+    - kind: OCIRepository
+      name: correspondence-migration
   eventMetadata:
     schema_version: "1"
     product: correspondence

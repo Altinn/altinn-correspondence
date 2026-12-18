@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: product-correspondence
+resources:
+  - ../../../jobs/migration/base
+patches:
+  - path: env.yaml
+images:
+  - name: ghcr.io/altinn/altinn-correspondence-migration
+    newTag: ${CORRESPONDENCE_IMAGE_TAG}

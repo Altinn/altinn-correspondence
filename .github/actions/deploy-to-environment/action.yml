@@ -49,6 +49,9 @@ inputs:
   CORRESPONDENCE_BLOB_GROUP_ID:
     description: "ID of the blob group for correspondence"
     required: true
+  DIS_MIGRATION_JOB_PRINCIPAL_ID:
+    description: "Object ID of the DIS migration-job identity that gets database admin access"
+    required: false
 
 runs:
   using: "composite"
@@ -73,9 +76,10 @@ runs:
         MAINTENANCE_AD_GROUP_NAME: ${{ inputs.MAINTENANCE_AD_GROUP_NAME }}
         GRAFANA_MONITORING_PRINCIPAL_ID: ${{ inputs.GRAFANA_MONITORING_PRINCIPAL_ID }}
         CORRESPONDENCE_BLOB_GROUP_ID: ${{ inputs.CORRESPONDENCE_BLOB_GROUP_ID }}
+        DIS_MIGRATION_JOB_PRINCIPAL_ID: ${{ inputs.DIS_MIGRATION_JOB_PRINCIPAL_ID }}
 
     - name: Migrate database
-      if: ${{ inputs.releaseOnly != 'true' }}
+      if: ${{ inputs.releaseOnly != 'true' && inputs.environment != 'at23' }}
       uses: ./.github/actions/migrate-database
       with:
         region: "norwayeast"

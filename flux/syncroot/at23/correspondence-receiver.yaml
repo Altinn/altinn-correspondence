@@ -26,7 +26,10 @@ spec:
         - expression: claims.sub == 'repo:Altinn/altinn-correspondence:environment:at23'
           message: token is not issued for the at23 GitHub environment
   resources:
-    # The Kustomization reconciles by itself when this source gets a new revision.
+    # Each Kustomization reconciles by itself when its source gets a new revision.
     - apiVersion: source.toolkit.fluxcd.io/v1
       kind: OCIRepository
       name: correspondence-manifests
+    - apiVersion: source.toolkit.fluxcd.io/v1
+      kind: OCIRepository
+      name: correspondence-migration

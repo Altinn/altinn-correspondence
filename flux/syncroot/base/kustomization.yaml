@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - correspondence-oci-repository.yaml
   - correspondence-flux-kustomization.yaml
+  - correspondence-migration.yaml
