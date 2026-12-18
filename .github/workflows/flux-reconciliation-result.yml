@@ -3,12 +3,15 @@ name: Flux reconciliation result
 # Handles the rollout results that Flux sends from at23 (RFC 0019,
 # https://github.com/Altinn/altinn-platform/blob/main/rfcs/0019-flux-workflow-notifications.md).
 # GitHub starts repository_dispatch workflows only from the default branch.
-# A success or failure is posted to Slack. Other events are ignored.
+# A successful migration releases the API (phase 2 of the deploy). Failures and
+# API releases are posted to Slack. Other events are ignored.
 on:
   repository_dispatch:
     types:
       - Kustomization/correspondence-apps.product-correspondence
       - OCIRepository/correspondence-manifests.product-correspondence
+      - Kustomization/correspondence-migration.product-correspondence
+      - OCIRepository/correspondence-migration.product-correspondence
 
 # The event has no trusted summary of its own. Unvalidated payload, only for
 # display; the record job validates the event.
@@ -29,6 +32,9 @@ jobs:
       environment: ${{ steps.result.outputs.environment }}
       revision: ${{ steps.result.outputs.revision }}
       event_json: ${{ steps.result.outputs.event_json }}
+      object: ${{ steps.record.outputs.object }}
+      failure_key: ${{ steps.record.outputs.failure_key }}
+      repeated_failure: ${{ steps.posted.outputs.cache-hit == 'true' }}
     steps:
       # Fails for any sender other than the Flux dispatch App and for events of
       # other subscriptions, so a failed run means an unexpected event, not a
@@ -41,9 +47,12 @@ jobs:
           product: correspondence
           subscriptions: >-
             [{"environment": "at23", "cluster": "dis-core-at23-aks", "namespace": "product-correspondence",
-            "kustomization": "correspondence-apps", "oci_repository": "correspondence-manifests"}]
+            "kustomization": "correspondence-apps", "oci_repository": "correspondence-manifests"},
+            {"environment": "at23", "cluster": "dis-core-at23-aks", "namespace": "product-correspondence",
+            "kustomization": "correspondence-migration", "oci_repository": "correspondence-migration"}]
 
       - name: Record the result
+        id: record
         env:
           OUTCOME: ${{ steps.result.outputs.outcome }}
           ENVIRONMENT: ${{ steps.result.outputs.environment }}
@@ -51,6 +60,11 @@ jobs:
           EVENT_JSON: ${{ steps.result.outputs.event_json }}
         run: |
           resource=$(jq -r '"\(.involvedObject.kind)/\(.involvedObject.name)"' <<< "$EVENT_JSON")
+          failure=$(printf '%s' "${REVISION:-$(jq -r '.message' <<< "$EVENT_JSON")}" | sha256sum | cut -c1-16)
+          {
+            echo "object=$(jq -r '.involvedObject.name' <<< "$EVENT_JSON")"
+            echo "failure_key=flux-failure-${ENVIRONMENT}-${resource//\//-}-${failure}"
+          } >> "$GITHUB_OUTPUT"
           {
             echo "### ${OUTCOME}: ${resource} in ${ENVIRONMENT}"
             echo
@@ -61,10 +75,162 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Flux reports a failure again at every attempt, so each failure is posted once.
+      - name: Check whether this failure was already posted
+        id: posted
+        if: steps.result.outputs.outcome == 'failed'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: slack-posted
+          key: ${{ steps.record.outputs.failure_key }}
+          lookup-only: true
+
+  version:
+    name: Read the deployed version
+    needs: record
+    if: >-
+      needs.record.outputs.revision != '' && needs.record.outputs.repeated_failure != 'true' &&
+      (needs.record.outputs.outcome == 'succeeded' || needs.record.outputs.outcome == 'failed')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ needs.record.outputs.environment }}
+    permissions:
+      id-token: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Set up Flux with access to the registry
+        uses: Altinn/altinn-platform/actions/flux/setup-flux-acr@b0c9762442f2f97346d8b115c30903df903fc010 # main
+        with:
+          azure_app_id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          azure_tenant_id: ${{ secrets.AZURE_TENANT_ID }}
+
+      - name: Read the image tag from the artifact
+        id: version
+        env:
+          ENVIRONMENT: ${{ needs.record.outputs.environment }}
+          OBJECT: ${{ needs.record.outputs.object }}
+          REVISION: ${{ needs.record.outputs.revision }}
+        run: |
+          set -euo pipefail
+          if [ "$OBJECT" = "correspondence-migration" ]; then
+            repository="correspondence/correspondence-migration"
+            kustomization="environments/${ENVIRONMENT}/migration/kustomization.yaml"
+            export IMAGE="ghcr.io/altinn/altinn-correspondence-migration"
+          else
+            repository="correspondence/correspondence-sync"
+            kustomization="environments/${ENVIRONMENT}/kustomization.yaml"
+            export IMAGE="ghcr.io/altinn/altinn-correspondence"
+          fi
+          # By digest, not by tag: the tag may already point at a newer artifact.
+          artifact="${RUNNER_TEMP}/artifact"
+          mkdir -p "$artifact"
+          flux pull artifact "oci://altinncr.azurecr.io/${repository}@${REVISION#*@}" --provider=azure --output "$artifact"
+          version=$(yq -r '.images[] | select(.name == strenv(IMAGE)) | .newTag' "${artifact}/${kustomization}")
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9]+)?$ ]]; then
+            echo "::error::Unexpected image tag '${version}' in ${repository}@${REVISION#*@}"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "- Version: \`${version}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Release the API
+    needs: [record, version]
+    if: needs.record.outputs.outcome == 'succeeded' && needs.record.outputs.object == 'correspondence-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ needs.record.outputs.environment }}
+    # Not the deploy workflow's group: GitHub keeps one waiting run per group and would cancel a waiting deploy.
+    concurrency:
+      group: flux-release-${{ needs.record.outputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Set up Flux with access to the registry
+        uses: Altinn/altinn-platform/actions/flux/setup-flux-acr@b0c9762442f2f97346d8b115c30903df903fc010 # main
+        with:
+          azure_app_id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          azure_tenant_id: ${{ secrets.AZURE_TENANT_ID }}
+
+      - name: Check that this is still the latest migration
+        id: latest
+        env:
+          ENVIRONMENT: ${{ needs.record.outputs.environment }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          artifact="${RUNNER_TEMP}/latest"
+          mkdir -p "$artifact"
+          flux pull artifact "oci://altinncr.azurecr.io/correspondence/correspondence-migration:${ENVIRONMENT}" \
+            --provider=azure --output "$artifact"
+          latest=$(yq -r '.images[] | select(.name == "ghcr.io/altinn/altinn-correspondence-migration") | .newTag' \
+            "${artifact}/environments/${ENVIRONMENT}/migration/kustomization.yaml")
+          if [ "$latest" = "$VERSION" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "Skipped: a newer migration (${latest}) has been published since." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Read the commit of the artifact
+        id: commit
+        if: steps.latest.outputs.current == 'true'
+        env:
+          EVENT_JSON: ${{ needs.record.outputs.event_json }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          origin=$(jq -r '.metadata.originRevision // ""' <<< "$EVENT_JSON")
+          if [[ ! "$origin" =~ ^(.+)/([0-9a-f]{40})$ ]]; then
+            echo "::error::Unexpected originRevision '${origin}'"
+            exit 1
+          fi
+          branch="${BASH_REMATCH[1]}"
+          commit="${BASH_REMATCH[2]}"
+          if [[ "$commit" != "${VERSION##*-}"* ]]; then
+            echo "::error::Commit ${commit} does not match version ${VERSION}"
+            exit 1
+          fi
+          {
+            echo "branch=${branch}"
+            echo "commit=${commit}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check out the commit
+        if: steps.latest.outputs.current == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.commit.outputs.commit }}
+
+      # The upload labels the artifact <branch>/<commit>, and a detached checkout has no branch.
+      - name: Restore the branch name
+        if: steps.latest.outputs.current == 'true'
+        env:
+          BRANCH: ${{ steps.commit.outputs.branch }}
+        run: git switch -C "$BRANCH"
+
+      - name: Publish the API manifests
+        if: steps.latest.outputs.current == 'true'
+        uses: ./.github/actions/update-manifests
+        with:
+          environment: ${{ needs.record.outputs.environment }}
+          imageTag: ${{ needs.version.outputs.version }}
+          package: apps
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
   notify:
     name: Post the Flux result to Slack
-    needs: record
-    if: needs.record.outputs.outcome == 'succeeded' || needs.record.outputs.outcome == 'failed'
+    needs: [record, version, release]
+    if: >-
+      !cancelled() && needs.record.result == 'success' && needs.record.outputs.repeated_failure != 'true' &&
+      (needs.record.outputs.outcome == 'succeeded' || needs.record.outputs.outcome == 'failed')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -73,34 +239,61 @@ jobs:
       ENVIRONMENT: ${{ needs.record.outputs.environment }}
       REVISION: ${{ needs.record.outputs.revision }}
       EVENT_JSON: ${{ needs.record.outputs.event_json }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
+      - name: Choose the message
+        id: message
+        env:
+          OBJECT: ${{ needs.record.outputs.object }}
+          RELEASE_FAILED: ${{ needs.version.result == 'failure' || needs.release.result == 'failure' }}
+        run: |
+          kind=$(jq -r '.involvedObject.kind' <<< "$EVENT_JSON")
+          case "${OUTCOME}/${kind}/${OBJECT}" in
+            failed/Kustomization/correspondence-migration) title="Migration failed" ;;
+            failed/Kustomization/correspondence-apps) title="API rollout failed" ;;
+            failed/OCIRepository/*) title="Manifests download failed" ;;
+            succeeded/Kustomization/correspondence-apps) title="API released" ;;
+            succeeded/Kustomization/correspondence-migration)
+              if [ "$RELEASE_FAILED" = "true" ]; then title="API release failed"; else title=""; fi ;;
+            *) title="" ;;
+          esac
+          echo "title=${title}" >> "$GITHUB_OUTPUT"
+          mkdir -p slack-posted
+          touch slack-posted/posted
+
       - name: Write the Slack message
+        if: steps.message.outputs.title != ''
         env:
           CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID_FOR_CI_CD_STATUS }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: ${{ steps.message.outputs.title }}
         run: |
           # Slack reads &, < and > as markup, even in a code block.
           jq -n \
             --arg channel "${CHANNEL_ID}" \
-            --arg outcome "${OUTCOME}" \
+            --arg title "${TITLE}" \
             --arg environment "${ENVIRONMENT}" \
+            --arg version "${VERSION:-unknown}" \
             --arg revision "${REVISION:-none}" \
             --arg run_url "${RUN_URL}" \
             --argjson event "${EVENT_JSON}" '
             def escape: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
-            ($outcome == "failed") as $failed |
+            ($title | endswith("failed")) as $failed |
+            (if $title == "API release failed"
+              then "The migration succeeded, but the API was not released. See the run."
+              else $event.message end) as $details |
             {
               channel: $channel,
-              text: "Flux rollout \($outcome) in \($environment): \($event.involvedObject.kind)/\($event.involvedObject.name)",
+              text: "\($title) in \($environment): \($event.involvedObject.kind)/\($event.involvedObject.name)",
               attachments: [{
                 color: (if $failed then "#FF0000" else "#2EB67D" end),
                 blocks: [
-                  {type: "header", text: {type: "plain_text", text: "Flux rollout \($outcome) in \($environment)"}},
+                  {type: "header", text: {type: "plain_text", text: "\($title) in \($environment)"}},
                   {type: "section", text: {type: "mrkdwn", text: (
-                    "*Resource:* \($event.involvedObject.kind)/\($event.involvedObject.name)\n*Artifact:* \($revision)\n" +
-                    "*Reason:* \($event.reason)\n*Time:* \($event.timestamp)" | escape)}},
+                    "*Version:* \($version)\n*Resource:* \($event.involvedObject.kind)/\($event.involvedObject.name)\n" +
+                    "*Artifact:* \($revision)\n*Reason:* \($event.reason)\n*Time:* \($event.timestamp)" | escape)}},
                   {type: "section", text: {type: "mrkdwn", text: (
-                    "```" + ($event.message | gsub("`"; "") | escape | .[0:2900]) + "```")}},
+                    "```" + ($details | gsub("`"; "") | escape | .[0:2900]) + "```")}},
                   {type: "actions", elements: [
                     {type: "button", text: {type: "plain_text", text: "View Run"}, url: $run_url}]}
                 ]
@@ -108,9 +301,17 @@ jobs:
             }' > slack-payload.json
 
       - name: Send the Slack message
+        if: steps.message.outputs.title != ''
         uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         with:
           errors: true
           method: chat.postMessage
           token: ${{ secrets.SLACK_BOT_TOKEN }}
           payload-file-path: slack-payload.json
+
+      - name: Remember the posted failure
+        if: steps.message.outputs.title != '' && env.OUTCOME == 'failed'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: slack-posted
+          key: ${{ needs.record.outputs.failure_key }}
