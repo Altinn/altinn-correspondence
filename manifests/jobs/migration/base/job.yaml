@@ -15,6 +15,9 @@ spec:
         app.kubernetes.io/name: migration-job
         app.kubernetes.io/part-of: correspondence
         azure.workload.identity/use: "true"
+      annotations:
+        # A new value per deploy makes Flux replace the Job, so redeploying a commit reruns the migration.
+        deploy-run: set-by-ci
     spec:
       restartPolicy: Never
       # Identity comes from the API package; moving it here would lose its database access.

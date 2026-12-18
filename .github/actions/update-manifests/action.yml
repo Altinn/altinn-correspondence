@@ -105,6 +105,8 @@ runs:
           cp -a manifests/jobs/migration "$stage/jobs/"
           cp -a "$entry" "$stage/environments/${ENVIRONMENT}/migration"
           staged_entry="$stage/environments/${ENVIRONMENT}/migration"
+          yq -i '.spec.template.metadata.annotations."deploy-run" = (strenv(GITHUB_RUN_ID) + "-" + strenv(GITHUB_RUN_ATTEMPT))' \
+            "$stage/jobs/migration/base/job.yaml"
         fi
         others="$(find "$stage/environments" -mindepth 1 -maxdepth 1 -type d ! -name "$ENVIRONMENT" -printf '%f\n')"
         if [ -n "$others" ]; then
